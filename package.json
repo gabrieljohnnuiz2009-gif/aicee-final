@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test *.test.cjs",
     "start": "node server.js"
   },
   "keywords": [],
@@ -18,12 +18,12 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
+    "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
     "mysql2": "^3.23.1",
     "openai": "^6.48.0",
-    "pdf-parse": "^2.4.5",
     "@vercel/blob": "2.8.2",
-   "pdf-parse": "^1.1.1"
+    "pdf-parse": "^1.1.1"
   }
 }
