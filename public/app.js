@@ -3095,12 +3095,17 @@ function initializeGoogleIdentity() {
     if (!configuredClientId) {
         const help = document.getElementById("google-login-help");
         if (help) help.textContent = "Google sign-in will appear after the school configures its Google client ID.";
+        const slot = document.getElementById(googleButtonSlotId);
+        if (slot) slot.innerHTML = '<p class="text-xs text-amber-700 text-center">Google linking is not configured yet. Ask the AICEE administrator to finish Google setup.</p>';
         return false;
     }
     if (!window.google?.accounts?.id) {
         if (googleIdentityRetry < 20) {
             googleIdentityRetry += 1;
             setTimeout(initializeGoogleIdentity, 500);
+        } else {
+            const slot = document.getElementById(googleButtonSlotId);
+            if (slot) slot.innerHTML = '<p class="text-xs text-amber-700 text-center">Google could not load. Check your connection or try again later.</p>';
         }
         return false;
     }
@@ -3335,7 +3340,9 @@ async function requestVerifiedEmail(event) {
         if (!response.ok || !data.success) throw new Error(data.message || "Could not send the verification link.");
         if (status) status.textContent = data.message;
     } catch (error) {
-        if (status) status.textContent = error.message;
+        if (status) status.textContent = error.message === "Could not send the verification email."
+            ? "The email service could not send this message. Ask the AICEE administrator to check the email service setup."
+            : error.message;
     }
 }
 
