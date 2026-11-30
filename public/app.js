@@ -6713,8 +6713,22 @@ function renderActivationCards() {
 
 function printActivationCards() {
     if (!rosterActivationCards.length) return;
+    const assetBase = `${window.location.origin}/assets`;
     const cards = rosterActivationCards.map(card => `
-        <article class="card"><div class="brand">AICEE STUDENT ACTIVATION</div><h2>${adminEscape(card.name)}</h2><p>Student Number: <strong>${adminEscape(card.student_number)}</strong></p><p>Grade ${adminEscape(card.grade_level)} · ${adminEscape(card.section)}</p><div class="code">${adminEscape(card.activation_code)}</div><p class="note">One use only. Keep this card private and give it directly to the student.</p></article>
+        <article class="card">
+            <header class="brand-row">
+                <img class="logo school-logo" src="${assetBase}/school-logo.png" alt="School crest">
+                <div class="brand-copy"><span class="eyebrow">STUDENT ONBOARDING</span><strong>ACTIVATE YOUR AICEE ACCOUNT</strong><span>Official school roster · AICEE</span></div>
+                <img class="logo aicee-logo" src="${assetBase}/aicee-logo.png" alt="AICEE mascot">
+            </header>
+            <div class="divider"></div>
+            <h2>${adminEscape(card.name)}</h2>
+            <div class="student-details"><span>Student Number <strong>${adminEscape(card.student_number)}</strong></span><span>Grade ${adminEscape(card.grade_level)} · ${adminEscape(card.section)}</span></div>
+            <div class="code-label">ONE-TIME ACTIVATION CODE</div>
+            <div class="code">${adminEscape(card.activation_code)}</div>
+            <p class="steps">Open AICEE → choose <strong>Activate with your student card</strong> → enter your Student Number and code.</p>
+            <p class="note">One use only. Give this card directly to the named student and keep the code private.</p>
+        </article>
     `).join("");
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
@@ -6723,7 +6737,13 @@ function printActivationCards() {
     }
     printWindow.opener = null;
     printWindow.document.open();
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>AICEE activation cards</title><style>body{font:14px Arial,sans-serif;color:#172033;margin:16px}.sheet{display:grid;grid-template-columns:1fr 1fr;gap:12px}.card{border:1px solid #b9c8e3;border-radius:14px;padding:18px;break-inside:avoid;min-height:170px}.brand{font-size:10px;letter-spacing:2px;font-weight:700;color:#3465b8}.code{font:700 21px ui-monospace,monospace;letter-spacing:3px;color:#4b42b4;margin-top:20px}.note{font-size:11px;color:#64748b;margin-top:10px}@media print{body{margin:0}.card{border:1px dashed #8ca1c4}}</style></head><body><main class="sheet">${cards}</main><script>window.onload=()=>window.print()<\/script></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>AICEE activation cards</title><style>
+        *{box-sizing:border-box}body{font:13px Arial,sans-serif;color:#12304a;margin:0;background:#fff}.sheet{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px}
+        .card{position:relative;overflow:hidden;border:1.5px dashed #38bdf8;border-radius:18px;padding:16px;break-inside:avoid;min-height:240px;background:linear-gradient(145deg,#f0f9ff 0%,#e0f2fe 58%,#dbeafe 100%);box-shadow:0 5px 18px #0f4c7a14}
+        .card:before{content:"";position:absolute;width:130px;height:130px;border-radius:50%;right:-54px;top:-64px;background:#7dd3fc55}.brand-row{position:relative;z-index:1;display:flex;align-items:center;gap:9px}.logo{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid #bfdbfe;background:#fff;padding:3px;object-fit:contain}.aicee-logo{object-fit:cover;object-position:center 50%;padding:0;background:#dbeafe}.brand-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.brand-copy strong{font-size:12px;letter-spacing:.035em;color:#0c4a6e}.brand-copy span:last-child{font-size:9px;color:#52718a}.eyebrow{font-size:8px;letter-spacing:.18em;font-weight:700;color:#0284c7}.divider{height:1px;background:#bae6fd;margin:12px 0 10px}.card h2{position:relative;margin:0 0 7px;font-size:19px;line-height:1.15;color:#0f2740}.student-details{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:10px;color:#466178}.student-details span{display:block}.student-details strong{color:#12304a}.code-label{margin-top:12px;font-size:8px;letter-spacing:.17em;font-weight:700;color:#0369a1}.code{margin-top:5px;padding:9px 8px;border:1px solid #7dd3fc;border-radius:11px;background:#fff;font:700 17px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:2px;text-align:center;color:#075985}.steps{font-size:9px;line-height:1.45;color:#36566f;margin:9px 0 0}.note{font-size:8px;line-height:1.4;color:#52718a;margin:5px 0 0}
+        @page{size:A4 portrait;margin:8mm}@media print{body{margin:0}.sheet{padding:0;gap:8mm}.card{box-shadow:none;min-height:70mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        @media screen{body{background:#eaf6ff}.sheet{max-width:1000px;margin:0 auto}}
+    </style></head><body><main class="sheet">${cards}</main><script>window.onload=()=>window.print()<\/script></body></html>`);
     printWindow.document.close();
 }
 
