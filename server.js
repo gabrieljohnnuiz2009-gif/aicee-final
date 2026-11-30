@@ -13,8 +13,11 @@ const jwt = require("jsonwebtoken");
 const { rateLimit } = require("express-rate-limit");
 const OpenAI = require("openai");
 const db = require("./database");
+const { registerStudentOnboardingRoutes, makeSharedRateLimiter } = require("./student-onboarding-routes");
 
 const app = express();
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS || (process.env.NODE_ENV === "production" ? "1" : "0"), 10);
+app.set("trust proxy", Number.isSafeInteger(trustProxyHops) && trustProxyHops >= 0 && trustProxyHops <= 5 ? trustProxyHops : 0);
 
 const pdfParse = require("pdf-parse");
 
@@ -195,6 +198,9 @@ function safeUserRecord(user) {
         id: Number(user.id),
         name: user.name || "",
         email: user.email || "",
+        email_verified: Boolean(user.email_verified_at),
+        student_number: user.student_number || "",
+        grade_level: user.grade_level || "",
         role: String(user.role || "student")
             .trim()
             .toLowerCase(),
@@ -205,6 +211,8 @@ function safeUserRecord(user) {
                 : Number(user.section_id),
         diagnostic_completed: Number(user.diagnostic_completed) || 0,
         must_change_password: Number(user.must_change_password) || 0,
+        password_login_enabled: Number(user.password_login_enabled ?? 1) === 1,
+        google_linked: Boolean(user.google_sub),
         created_at: user.created_at || null
     };
 }
@@ -387,7 +395,7 @@ function requireSelfQuery(field) {
 
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 20,
+    limit: 1000,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     skipSuccessfulRequests: true,
@@ -399,18 +407,22 @@ const loginLimiter = rateLimit({
     }
 });
 
-const recoveryLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 20,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: {
-        success: false,
-        code: "TOO_MANY_REQUESTS",
-        message:
-            "Too many account recovery requests. Please wait before trying again."
-    }
-});
+const sharedLoginLimiter = makeSharedRateLimiter(
+    db,
+    "local-login",
+    1000,
+    "Too many sign-in attempts from this network. Wait 15 minutes and try again.",
+    15 * 60 * 1000
+);
+
+const sharedLoginIdentityLimiter = makeSharedRateLimiter(
+    db,
+    "local-login-id",
+    20,
+    "Too many sign-in attempts for this identifier. Wait 15 minutes and try again.",
+    15 * 60 * 1000,
+    req => String(req.body?.username ?? req.body?.email ?? "").trim().toLowerCase()
+);
 
 async function initializeSecurityStorage() {
     if (!JWT_SECRET || JWT_SECRET.length < 32) {
@@ -1348,7 +1360,17 @@ app.get("/test-db", authenticateToken, requireRole("teacher"), async (req, res) 
    LOGIN
 ========================================= */
 
-app.post("/login", loginLimiter, async (req, res) => {
+registerStudentOnboardingRoutes({
+    app,
+    db,
+    authenticateToken,
+    requireRole,
+    issueAuthToken,
+    safeUserRecord,
+    bcryptRounds: BCRYPT_ROUNDS
+});
+
+app.post("/login", loginLimiter, sharedLoginLimiter, sharedLoginIdentityLimiter, async (req, res) => {
     try {
         const { username, email, password } = req.body || {};
         const legacyRequest = username === undefined && ALLOW_LEGACY_EMAIL_LOGIN;
@@ -1387,6 +1409,7 @@ app.post("/login", loginLimiter, async (req, res) => {
                 id,
                 name,
                 email,
+                email_verified_at,
                 password,
                 role,
                 bio,
@@ -1394,13 +1417,20 @@ app.post("/login", loginLimiter, async (req, res) => {
                 diagnostic_completed,
                 must_change_password,
                 created_at,
-                token_version
+                token_version,
+                student_number,
+                grade_level,
+                password_login_enabled,
+                google_sub
             FROM users
-            WHERE ${isEmailLogin ? "LOWER(email)" : "username"} = ? AND account_status = 'active'
-            LIMIT 1
-        `, [lookup]);
+            WHERE ${isEmailLogin
+                ? "LOWER(email) = ?"
+                : "(username = ? OR student_number = ?)"
+            } AND account_status = 'active'
+            LIMIT 2
+        `, isEmailLogin ? [lookup] : [lookup, lookup]);
 
-        if (results.length === 0) {
+        if (results.length !== 1) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid sign-in details."
@@ -1414,7 +1444,7 @@ app.post("/login", loginLimiter, async (req, res) => {
             String(user.password || "")
         );
 
-        if (!passwordMatches) {
+        if (!passwordMatches || Number(user.password_login_enabled) !== 1) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid sign-in details."
@@ -1466,94 +1496,6 @@ app.post(
         }
     }
 );
-
-/* =========================================
-   FORGOT PASSWORD
-========================================= */
-
-app.post("/forgot-password", recoveryLimiter, async (req, res) => {
-    try {
-        const body = req.body || {};
-        const identifier = String(
-            body.identifier ?? body.username ?? body.email ?? ""
-        ).trim();
-
-        if (!identifier || identifier.length > 254) {
-            return res.status(400).json({
-                success: false,
-                message: "Enter your username, Student Number, or account email."
-            });
-        }
-
-        const isEmailIdentifier = identifier.includes("@");
-        const username = isEmailIdentifier ? null : normalizeUsername(identifier);
-
-        if (!isEmailIdentifier && !username) {
-            return res.status(400).json({
-                success: false,
-                message: "Enter a valid username, Student Number, or account email."
-            });
-        }
-
-        const lookupValue = isEmailIdentifier
-            ? identifier.toLowerCase()
-            : username;
-        const lookupColumn = isEmailIdentifier
-            ? "LOWER(TRIM(users.email))"
-            : "users.username";
-
-        const [users] = await db.query(`
-            SELECT
-                users.id,
-                teachers.id AS teacher_id
-            FROM users
-            LEFT JOIN sections ON users.section_id = sections.id
-            LEFT JOIN users AS teachers ON sections.teacher_id = teachers.id
-                AND LOWER(TRIM(teachers.role)) = 'teacher' AND teachers.account_status = 'active'
-            WHERE LOWER(TRIM(users.role)) = 'student'
-                AND users.account_status = 'active'
-                AND ${lookupColumn} = ?
-            LIMIT 1
-        `, [lookupValue]);
-
-        const user = users[0] || null;
-
-        if (user?.teacher_id) {
-            const [existingRequests] = await db.query(`
-                SELECT id
-                FROM notifications
-                WHERE recipient_id = ?
-                AND actor_id = ?
-                AND type = 'password_reset'
-                AND is_read = 0
-                LIMIT 1
-            `, [user.teacher_id, user.id]);
-
-            if (existingRequests.length === 0) {
-                await db.query(`
-                    INSERT INTO notifications (recipient_id, actor_id, type, title, message)
-                    VALUES (?, ?, 'password_reset', 'Password Reset Request', ?)
-                `, [
-                    user.teacher_id,
-                    user.id,
-                    "A student requested a password reset. Verify their identity in person under school policy before setting a temporary password."
-                ]);
-            }
-        }
-
-        res.status(202).json({
-            success: true,
-            message: "For recovery, contact your assigned teacher or school administrator in person. If an active student account with an assigned teacher matches, a request has been recorded for them. Staff accounts and students without an assigned teacher should contact school administration."
-        });
-
-    } catch (error) {
-        console.error("Forgot password error:", error);
-        res.status(500).json({
-            success: false,
-            message: "Failed to process the password reset request."
-        });
-    }
-});
 
 /* =========================================
    TEACHER NOTIFICATIONS
@@ -1910,7 +1852,9 @@ app.get("/profile/:id", authenticateToken, requireSelfParam("id"), async (req, r
     try {
         const userId = req.params.id;
         const [users] = await db.query(`
-            SELECT users.id, users.name, users.email, users.role, users.bio, users.created_at, users.section_id, sections.section_name
+            SELECT users.id, users.name, users.email, users.role, users.bio, users.created_at,
+                users.section_id, users.student_number, users.grade_level, users.email_verified_at,
+                users.password_login_enabled, sections.section_name
             FROM users
             LEFT JOIN sections ON sections.id = users.section_id
             WHERE users.id = ?
@@ -1932,6 +1876,15 @@ app.put("/profile/:id", authenticateToken, requireSelfParam("id"), async (req, r
     try {
         const userId = req.params.id;
         const { name, email, bio } = req.body;
+
+        if (req.auth.role === "student") {
+            const learningNote = String(bio || "").trim();
+            if (learningNote.length > 240) {
+                return res.status(400).json({ success: false, message: "Learning note must be 240 characters or fewer." });
+            }
+            await db.query(`UPDATE users SET bio = ? WHERE id = ? AND LOWER(TRIM(role)) = 'student'`, [learningNote, userId]);
+            return res.json({ success: true, message: "Learning note updated." });
+        }
 
         if (!name || !email) {
             return res.status(400).json({ success: false, message: "Name and email are required." });
