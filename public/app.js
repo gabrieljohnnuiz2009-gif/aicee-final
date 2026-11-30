@@ -46,8 +46,6 @@ function showSignedOutScreen(message) {
         must_change_password: 0
     };
 
-    window.AiceePet?.setUser?.(null);
-
     const mainApp = document.getElementById("main-app");
     const loginPage = document.getElementById("login-page");
     const errorBox = document.getElementById("login-error");
@@ -153,7 +151,7 @@ window.fetch = async function aiceeAuthenticatedFetch(
 };
 
 const defaultAiceeSettings = {
-    theme: "dark",
+    theme: "system",
     accent: "blue",
     animations: true,
     compact: false,
@@ -2919,8 +2917,6 @@ async function login() {
         JSON.stringify(currentUser)
     );
 
-    window.AiceePet?.setUser?.(currentUser);
-
     if (
     currentUser.must_change_password === 1
 ) {
@@ -3086,8 +3082,6 @@ async function logout() {
         diagnostic_completed: 0,
         must_change_password: 0
     };
-
-    window.AiceePet?.setUser?.(null);
 
     currentRole = "student";
 
@@ -5177,7 +5171,6 @@ async function viewModule(id) {
 }
 
 async function openStudentModule(moduleId, currentProgress) {
-    window.AiceePet?.observeModuleProgress?.(moduleId, currentProgress);
     if (!await viewModule(moduleId)) return;
     if ((Number(currentProgress) || 0) < 25) await updateModuleProgress(moduleId, 25);
 }
@@ -5247,8 +5240,6 @@ async function updateModuleProgress(moduleId, progress) {
             return;
 
         }
-
-        window.AiceePet?.recordModuleProgress?.(moduleId, progress);
 
         await loadDashboard();
 
@@ -5953,8 +5944,6 @@ async function submitDiagnosticQuiz(event) {
                 )
                 : 0;
 
-        window.AiceePet?.rewardDiagnostic?.(overallPercentage);
-
         const subjectScores =
             results
                 .map(
@@ -6576,8 +6565,6 @@ window.onload = async function () {
                 )
                     .trim()
                     .toLowerCase();
-
-            window.AiceePet?.setUser?.(currentUser);
 
                     if (
     Number(
@@ -9116,21 +9103,53 @@ async function createStudentAccount(event) {
 }
 
 
+function generateRecoveryTemporaryPassword() {
+
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const secureCrypto = window.crypto;
+
+    // Leave the field blank if a secure browser random source is unavailable.
+    // The teacher can still enter a unique password that meets the same rule.
+    if (!secureCrypto || typeof secureCrypto.getRandomValues !== "function") {
+        return "";
+    }
+
+    const passwordLength = 18;
+    const maxUnbiasedByte = 256 - (256 % alphabet.length);
+    let password = "";
+
+    while (password.length < passwordLength) {
+        const randomBytes = new Uint8Array(32);
+        secureCrypto.getRandomValues(randomBytes);
+
+        for (const byte of randomBytes) {
+            if (byte >= maxUnbiasedByte) continue;
+            password += alphabet[byte % alphabet.length];
+            if (password.length === passwordLength) break;
+        }
+    }
+
+    return password;
+}
+
+
 async function resetStudentPassword(
     studentId,
     studentName
 ) {
 
+    const generatedPassword = generateRecoveryTemporaryPassword();
+
     const newPassword =
         await showPromptPopup({
             title: "Reset Student Password",
             message:
-                `Enter a temporary password for ${studentName}. The student will be required to change it after signing in.`,
-            defaultValue: "AIcee1234",
+                `A secure temporary password has been generated for ${studentName}. You may use it or enter a unique password with at least 12 characters. Verify the student's identity in person before sharing it. They must change it after signing in.`,
+            defaultValue: generatedPassword,
             inputType: "password",
             confirmText: "Continue",
             required: true,
-            minLength: 4
+            minLength: 12
         });
 
     if (newPassword === null) {
@@ -9189,7 +9208,9 @@ async function resetStudentPassword(
         showMessagePopup(
             "Password Reset Successful",
             `Student: ${studentName}
-Temporary password: ${newPassword.trim()}`,
+Temporary password: ${newPassword.trim()}
+
+Give it directly to the student after verifying their identity in person. They must change it at sign-in.`,
             "success"
         );
 
@@ -9434,16 +9455,16 @@ async function submitFirstLoginPassword(event) {
 
 function showForgotPasswordModal() {
 
-    speakAicee("No worries — enter your account email and we’ll start recovery. 💌", { hold: 4000 });
+    speakAicee("Enter your username or Student Number to start account recovery.", { hold: 4000 });
 
     const modal =
         document.getElementById(
             "forgot-password-modal"
         );
 
-    const emailInput =
+    const identifierInput =
         document.getElementById(
-            "forgot-password-email"
+            "forgot-password-identifier"
         );
 
     const signInIdentifier =
@@ -9458,8 +9479,8 @@ function showForgotPasswordModal() {
         message.textContent = "";
     }
 
-    if (emailInput && /^[^\s@]+@[^\s@]+$/.test(signInIdentifier)) {
-        emailInput.value = signInIdentifier;
+    if (identifierInput) {
+        identifierInput.value = signInIdentifier;
     }
 
     if (modal) {
@@ -9505,10 +9526,10 @@ async function submitForgotPassword(event) {
 
     event.preventDefault();
 
-    const email =
+    const identifier =
         document
             .getElementById(
-                "forgot-password-email"
+                "forgot-password-identifier"
             )
             .value
             .trim();
@@ -9546,7 +9567,7 @@ async function submitForgotPassword(event) {
                 },
 
                 body: JSON.stringify({
-                    email
+                    identifier
                 })
             }
         );
