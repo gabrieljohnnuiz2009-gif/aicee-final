@@ -10,7 +10,7 @@
     <script>
         try {
             const saved = JSON.parse(localStorage.getItem("aicee_ui_settings") || "{}");
-            const preference = saved.theme || "dark";
+            const preference = saved.theme || "system";
             const resolved = preference === "system"
                 ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
                 : preference;
@@ -19,7 +19,7 @@
             document.documentElement.dataset.animations = saved.animations === false ? "off" : "on";
             document.documentElement.dataset.loginAnimation = saved.loginAnimation === false ? "off" : "on";
         } catch (error) {
-            document.documentElement.dataset.theme = "dark";
+            document.documentElement.dataset.theme = "light";
             document.documentElement.dataset.accent = "blue";
         }
     </script>
@@ -30,7 +30,6 @@
     <link rel="stylesheet" href="https://cdn.datatables.net/3.0.1/css/dataTables.dataTables.css">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="aicee-upgrade.css">
-    <link rel="stylesheet" href="aicee-redesign.css">
     <!-- DataTables JavaScript -->
     <script src="https://cdn.datatables.net/3.0.1/js/dataTables.js" defer></script>
     <script type="importmap">
@@ -42,7 +41,6 @@
     }
     </script>
     <script type="module" src="./aicee-3d.js"></script>
-    <script src="aicee-pet.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body class="tail-container bg-gray-50 text-gray-900 overflow-hidden w-full max-w-full h-[100dvh]">
@@ -453,101 +451,6 @@
                                     <div class="text-[11px] text-white/60 mt-1">Private AI context</div>
                                 </div>
                             </div>
-                        </div>
-                    </section>
-
-                    <!-- AIcee BUDDY -->
-                    <section id="aicee-pet-card" class="aicee-pet-card hidden" data-stage="spark" aria-labelledby="aicee-pet-heading">
-                        <div class="pet-visual" aria-label="Your animated AIcee study buddy">
-                            <div class="pet-ambient pet-ambient-one" aria-hidden="true"></div>
-                            <div class="pet-ambient pet-ambient-two" aria-hidden="true"></div>
-                            <span class="pet-stage-pill"><span class="pet-stage-dot"></span><span id="aicee-pet-stage">Aurora Spark</span></span>
-                            <button id="aicee-pet-character" class="pet-character" type="button" aria-label="Greet Nova, your Aurora Spark">
-                                <svg viewBox="0 0 220 220" role="img" aria-hidden="true">
-                                    <defs>
-                                        <linearGradient id="pet-shell" x1=".12" y1=".08" x2=".88" y2=".96">
-                                            <stop offset="0" stop-color="#c0b7ff"/>
-                                            <stop offset=".42" stop-color="#8078ed"/>
-                                            <stop offset="1" stop-color="#4659a8"/>
-                                        </linearGradient>
-                                        <linearGradient id="pet-belly" x1=".2" y1="0" x2=".8" y2="1">
-                                            <stop offset="0" stop-color="#d9f9ff"/>
-                                            <stop offset="1" stop-color="#73c9df"/>
-                                        </linearGradient>
-                                        <linearGradient id="pet-ear" x1="0" y1="0" x2="1" y2="1">
-                                            <stop offset="0" stop-color="#a9a0ff"/>
-                                            <stop offset="1" stop-color="#5a66c5"/>
-                                        </linearGradient>
-                                        <radialGradient id="pet-glint" cx=".32" cy=".22" r=".75">
-                                            <stop offset="0" stop-color="#fff" stop-opacity=".7"/>
-                                            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-                                        </radialGradient>
-                                        <filter id="pet-shadow-filter" x="-40%" y="-40%" width="180%" height="190%">
-                                            <feGaussianBlur stdDeviation="7"/>
-                                        </filter>
-                                    </defs>
-                                    <ellipse class="pet-floor-shadow" cx="110" cy="190" rx="57" ry="12"/>
-                                    <ellipse class="pet-halo-ring" cx="110" cy="112" rx="78" ry="70"/>
-                                    <path class="pet-tail" d="M154 145c27-2 39 15 31 29-7 13-25 13-34 3-6-7-5-16 2-22"/>
-                                    <path class="pet-ear" d="M61 85C43 56 49 28 67 26c17-2 28 22 31 48Z"/>
-                                    <path class="pet-ear" d="M125 72c8-31 28-49 44-39 16 10 10 37-8 59Z"/>
-                                    <path class="pet-ear-inner" d="M63 64c-5-16-3-25 3-26 7-1 13 10 17 23Z"/>
-                                    <path class="pet-ear-inner" d="M141 65c6-16 14-24 20-20 6 4 1 16-7 27Z"/>
-                                    <path class="pet-body" d="M54 91c8-27 31-43 59-43 32 0 57 20 63 51 6 29-3 58-25 75-23 18-61 19-84 2-23-17-33-51-13-85Z"/>
-                                    <path class="pet-body-glint" d="M59 95c9-25 29-38 52-39-16 10-25 27-27 46-3 21 3 42 15 59-32-10-51-36-40-66Z"/>
-                                    <path class="pet-belly" d="M79 136c8-12 20-18 34-18 16 0 29 8 36 21-8 19-23 29-40 29-15 0-27-10-30-32Z"/>
-                                    <path class="pet-collar" d="M73 126c11 8 24 12 39 12 15 0 28-4 39-12l5 12c-12 12-27 18-44 18-17 0-32-6-44-18Z"/>
-                                    <g class="pet-face">
-                                        <ellipse class="pet-eye" cx="86" cy="105" rx="5.2" ry="7"/>
-                                        <ellipse class="pet-eye" cx="137" cy="105" rx="5.2" ry="7"/>
-                                        <ellipse class="pet-eye-glint" cx="87.5" cy="102.5" rx="1.6" ry="2.1"/>
-                                        <ellipse class="pet-eye-glint" cx="138.5" cy="102.5" rx="1.6" ry="2.1"/>
-                                        <path class="pet-smile" d="M105 116c3 4 8 4 11 0"/>
-                                        <ellipse class="pet-cheek" cx="73" cy="117" rx="8" ry="4.5"/>
-                                        <ellipse class="pet-cheek" cx="150" cy="117" rx="8" ry="4.5"/>
-                                    </g>
-                                    <path class="pet-gem" d="m110 59 7 8-7 8-7-8Z"/>
-                                    <circle class="pet-star pet-star-one" cx="38" cy="92" r="3"/>
-                                    <circle class="pet-star pet-star-two" cx="184" cy="105" r="2.5"/>
-                                    <path class="pet-star pet-star-three" d="M48 145v9m-4.5-4.5h9"/>
-                                </svg>
-                            </button>
-                            <div class="pet-speech" id="aicee-pet-speech" aria-live="polite">Tap your buddy to say hi!</div>
-                            <div id="aicee-pet-xp-pop" class="pet-xp-pop" role="status" aria-live="polite">+5 XP</div>
-                        </div>
-
-                        <div class="pet-details">
-                            <div class="pet-kicker"><span class="pet-kicker-dot"></span> YOUR STUDY COMPANION</div>
-                            <div class="pet-title-row">
-                                <div>
-                                    <h3 id="aicee-pet-heading"><span id="aicee-pet-name">Nova</span><span class="pet-title-sparkle" aria-hidden="true">✦</span></h3>
-                                    <p id="aicee-pet-copy" class="pet-copy">A tiny aurora spark, curious and ready to learn.</p>
-                                </div>
-                                <button id="aicee-pet-rename-toggle" type="button" class="pet-rename-button" aria-label="Rename your study companion" title="Rename buddy"><i class="fa-solid fa-pen"></i></button>
-                            </div>
-
-                            <div class="pet-growth-heading"><span>Growth to next form</span><span class="pet-total-xp"><i class="fa-solid fa-sparkles" aria-hidden="true"></i><strong id="aicee-pet-total-xp">0</strong> XP</span></div>
-                            <div id="aicee-pet-xp" class="pet-growth-label">0 / 25 XP to Hatchling</div>
-                            <div id="aicee-pet-progress" class="pet-progress-track" role="progressbar" aria-label="Buddy growth progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 / 25 XP to Hatchling">
-                                <span id="aicee-pet-progress-bar" class="pet-progress-fill"></span>
-                            </div>
-                            <div class="pet-stage-steps" aria-hidden="true"><span class="is-current"></span><span></span><span></span></div>
-
-                            <div class="pet-actions">
-                                <button id="aicee-pet-greet" type="button" class="pet-action-primary"><i class="fa-solid fa-hand-sparkles"></i> Give a little pat</button>
-                                <span class="pet-no-decay"><i class="fa-solid fa-heart"></i> Always safe, even on rest days</span>
-                            </div>
-
-                            <form id="aicee-pet-rename-form" class="pet-rename-form" hidden>
-                                <label for="aicee-pet-rename-input">Buddy name</label>
-                                <div class="pet-rename-controls">
-                                    <input id="aicee-pet-rename-input" maxlength="18" autocomplete="off" placeholder="Choose a name">
-                                    <button type="submit" class="pet-action-primary">Save</button>
-                                    <button id="aicee-pet-rename-cancel" type="button" class="pet-action-quiet">Cancel</button>
-                                </div>
-                            </form>
-
-                            <p class="pet-footnote">+5 XP per 25% module progress · +10 per diagnostic · +3 per successful study chat (first 10 daily). Your buddy never loses growth.</p>
                         </div>
                     </section>
 
@@ -1263,7 +1166,7 @@
 <div id="admin-reset-modal" class="hidden fixed inset-0 z-[125] bg-slate-950/55 backdrop-blur-sm p-4 flex items-center justify-center">
     <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-5 sm:p-8">
         <div class="flex items-start justify-between gap-4"><div><p class="aicee-kicker">Security</p><h3 class="text-xl sm:text-2xl font-bold mt-1">Reset Password</h3></div><button type="button" onclick="closeAdminResetModal()" class="w-10 h-10 rounded-xl hover:bg-gray-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
-        <form onsubmit="submitAdminPasswordReset(event)" class="space-y-5 mt-7"><input id="admin-reset-account-id" type="hidden"><p id="admin-reset-account-label" class="text-sm text-gray-500"></p><div class="aicee-field-group"><label class="aicee-field-label" for="admin-reset-password">New temporary password</label><div class="aicee-input-shell"><i class="fa-solid fa-key"></i><input id="admin-reset-password" class="aicee-input w-full" type="password" required minlength="6" maxlength="72"></div></div><p id="admin-reset-status" class="text-sm min-h-[20px]"></p><button type="submit" class="aicee-primary-button w-full justify-center"><i class="fa-solid fa-rotate"></i> Reset Password</button></form>
+        <form onsubmit="submitAdminPasswordReset(event)" class="space-y-5 mt-7"><input id="admin-reset-account-id" type="hidden"><p id="admin-reset-account-label" class="text-sm text-gray-500"></p><div class="aicee-field-group"><label class="aicee-field-label" for="admin-reset-password">New temporary password</label><div class="aicee-input-shell"><i class="fa-solid fa-key"></i><input id="admin-reset-password" class="aicee-input w-full" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></div><p class="text-xs text-gray-500 mt-2">Use at least 12 characters. The account holder must change it after signing in.</p></div><p id="admin-reset-status" class="text-sm min-h-[20px]"></p><button type="submit" class="aicee-primary-button w-full justify-center"><i class="fa-solid fa-rotate"></i> Reset Password</button></form>
     </div>
 </div>
 
@@ -2536,14 +2439,15 @@
             <div>
                 <div class="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center text-lg sm:text-xl mb-3 sm:mb-4"><i class="fa-solid fa-key"></i></div>
                 <h2 class="text-xl sm:text-2xl font-bold text-gray-900">Forgot Password</h2>
-                <p class="text-[11px] sm:text-sm text-gray-500 mt-1 sm:mt-2">Enter your account email to request password-reset instructions.</p>
+                <p class="text-[11px] sm:text-sm text-gray-500 mt-1 sm:mt-2">Start a recovery request using your username, Student Number, or account email.</p>
             </div>
             <button type="button" onclick="closeForgotPasswordModal()" class="text-2xl sm:text-3xl text-gray-400 hover:text-gray-600 w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 shrink-0 leading-none">×</button>
         </div>
         <form id="forgot-password-form" onsubmit="submitForgotPassword(event)" class="space-y-4 sm:space-y-5 w-full">
             <div class="w-full">
-                <label for="forgot-password-email" class="block text-sm font-medium text-gray-700 mb-2">Email Address</label>
-                <input id="forgot-password-email" type="email" required placeholder="student@example.com" class="w-full px-4 sm:px-5 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:border-blue-500">
+                <label for="forgot-password-identifier" class="block text-sm font-medium text-gray-700 mb-2">Username / Student Number / Email</label>
+                <input id="forgot-password-identifier" type="text" required maxlength="254" autocomplete="username" placeholder="Enter your username or Student Number" class="w-full px-4 sm:px-5 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:border-blue-500">
+                <p class="text-xs text-gray-500 mt-2">For recovery, contact your assigned teacher or school administrator in person. Never enter or share your password here.</p>
             </div>
             <p id="forgot-password-message" class="text-xs sm:text-sm text-center min-h-[20px] w-full"></p>
             <div class="flex gap-2 sm:gap-3 w-full">
