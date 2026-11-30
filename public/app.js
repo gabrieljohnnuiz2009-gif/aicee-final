@@ -6,6 +6,10 @@ let currentUser = {
     name: "",
     role: "",
     email: "",
+    student_number: "",
+    grade_level: "",
+    password_login_enabled: true,
+    google_linked: false,
     bio: "",
     section_name: "",
     created_at: null,
@@ -15,6 +19,19 @@ let currentUser = {
 
 const AICEE_SETTINGS_KEY = "aicee_ui_settings";
 const AICEE_TOKEN_KEY = "aicee_auth_token";
+let googleAuthMode = "login";
+let googleButtonSlotId = "google-auth-home-slot";
+let googleIdentityReady = false;
+let googleIdentityRetry = 0;
+let activationGoogleCredential = "";
+let rosterPreviewReady = false;
+let rosterActivationCards = [];
+let rosterCurrentStatus = "pending";
+let rosterCurrentPage = 1;
+let rosterUnmatchedAccounts = [];
+let rosterPreviewFile = null;
+let rosterPreviewRows = [];
+let rosterDecisionMap = {};
 const AICEE_API_ORIGIN =
     ((window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port === "5500")
         ? "http://localhost:3000"
@@ -33,12 +50,19 @@ function showSignedOutScreen(message) {
 
     authRedirectInProgress = true;
     clearAiceeSession();
+    activationGoogleCredential = "";
+    placeGoogleButton("google-auth-home-slot", "login");
 
     currentUser = {
         id: null,
         name: "",
         role: "",
         email: "",
+        student_number: "",
+        grade_level: "",
+        email_verified: false,
+        google_linked: false,
+        password_login_enabled: true,
         bio: "",
         section_name: "",
         created_at: null,
@@ -111,9 +135,15 @@ window.fetch = async function aiceeAuthenticatedFetch(
         }
     );
 
-    const isPublicAuthRequest =
-        String(requestUrl).endsWith("/login") ||
-        String(requestUrl).endsWith("/forgot-password");
+    const requestPath = String(requestUrl).split("?")[0];
+    const isPublicAuthRequest = [
+        "/login",
+        "/forgot-password",
+        "/reset-password",
+        "/auth/student/activate",
+        "/auth/google/login",
+        "/auth/email/verification/confirm"
+    ].some(path => requestPath.endsWith(path));
 
     if (
         isAiceeApi &&
@@ -794,6 +824,14 @@ function populateProfile() {
     if (editName) editName.value = currentUser.name || "";
     if (editEmail) editEmail.value = currentUser.email || "";
     if (editBio) editBio.value = currentUser.bio || "";
+    if (editName) {
+        editName.readOnly = role === "student";
+        editName.title = role === "student" ? "Student names come from the official roster." : "";
+    }
+    if (editEmail) {
+        editEmail.disabled = role === "student";
+        editEmail.title = role === "student" ? "Verify or change recovery email in Settings." : "";
+    }
 
     const completedFields = [
         Boolean(String(currentUser.name || "").trim()),
@@ -841,6 +879,12 @@ async function loadProfile() {
         currentUser.id = data.user.id;
         currentUser.name = data.user.name || "";
         currentUser.email = data.user.email || "";
+        currentUser.email_verified = Boolean(data.user.email_verified_at);
+        currentUser.student_number = data.user.student_number || currentUser.student_number || "";
+        currentUser.grade_level = data.user.grade_level || currentUser.grade_level || "";
+        currentUser.password_login_enabled = data.user.password_login_enabled === undefined
+            ? currentUser.password_login_enabled !== false
+            : Number(data.user.password_login_enabled) === 1;
         currentUser.role = String(data.user.role || "student").toLowerCase();
         currentUser.bio = data.user.bio || "";
         currentUser.section_name = data.user.section_name || "";
@@ -872,7 +916,7 @@ async function updateProfile(event) {
     const email = inputEmail?.value.trim() || "";
     const bio = inputBio?.value.trim() || "";
 
-    if (!name || !email) {
+    if (currentRole !== "student" && (!name || !email)) {
         if (status) {
             status.className = "text-sm text-red-600 min-h-[20px]";
             status.textContent = "Name and email are required.";
@@ -896,7 +940,7 @@ async function updateProfile(event) {
             {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email, bio })
+                body: JSON.stringify(currentRole === "student" ? { bio } : { name, email, bio })
             }
         );
 
@@ -906,8 +950,10 @@ async function updateProfile(event) {
             throw new Error(data.message || "Failed to update profile.");
         }
 
-        currentUser.name = name;
-        currentUser.email = email;
+        if (currentRole !== "student") {
+            currentUser.name = name;
+            currentUser.email = email;
+        }
         currentUser.bio = bio;
 
         await loadProfile();
@@ -990,6 +1036,10 @@ function createSidebar(role) {
             <a onclick="navigateTo('admin-accounts')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-users-gear w-5"></i>
                 <span class="font-medium">Account Management</span>
+            </a>
+            <a onclick="navigateTo('admin-roster')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
+                <i class="fa-solid fa-id-card-clip w-5"></i>
+                <span class="font-medium">Student Roster</span>
             </a>
             <a onclick="navigateTo('admin-sections')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-school w-5"></i>
@@ -1138,6 +1188,7 @@ function hideAllDashboards() {
         'teacher-ai-insights-view',
         'teacher-context-view',
         'admin-accounts-view',
+        'admin-roster-view',
         'admin-sections-view',
         'admin-data-sources-view',
     ];
@@ -2894,6 +2945,12 @@ async function login() {
     currentUser.email =
         data.user.email || "";
 
+    currentUser.student_number = data.user.student_number || "";
+    currentUser.grade_level = data.user.grade_level || "";
+    currentUser.email_verified = Boolean(data.user.email_verified);
+    currentUser.password_login_enabled = data.user.password_login_enabled !== false;
+    currentUser.google_linked = Boolean(data.user.google_linked);
+
     currentUser.role =
         String(
             data.user.role || "student"
@@ -3033,6 +3090,322 @@ async function login() {
     }
 }
 
+function initializeGoogleIdentity() {
+    const configuredClientId = String(document.querySelector('meta[name="aicee-google-client-id"]')?.content || "").trim();
+    if (!configuredClientId) {
+        const help = document.getElementById("google-login-help");
+        if (help) help.textContent = "Google sign-in will appear after the school configures its Google client ID.";
+        return false;
+    }
+    if (!window.google?.accounts?.id) {
+        if (googleIdentityRetry < 20) {
+            googleIdentityRetry += 1;
+            setTimeout(initializeGoogleIdentity, 500);
+        }
+        return false;
+    }
+    if (!googleIdentityReady) {
+        window.google.accounts.id.initialize({
+            client_id: configuredClientId,
+            callback: handleGoogleAuthCredential,
+            auto_select: false,
+            cancel_on_tap_outside: true,
+            use_fedcm_for_prompt: true
+        });
+        googleIdentityReady = true;
+    }
+    let button = document.getElementById("google-auth-button");
+    if (!button) {
+        button = document.createElement("div");
+        button.id = "google-auth-button";
+    }
+    if (!button.dataset.rendered) {
+        window.google.accounts.id.renderButton(button, {
+            type: "standard", theme: "outline", size: "large", shape: "pill",
+            text: "continue_with", width: 280, logo_alignment: "left"
+        });
+        button.dataset.rendered = "true";
+    }
+    const home = document.getElementById(googleButtonSlotId) || document.getElementById("google-auth-home-slot");
+    if (home && !button.parentElement) home.appendChild(button);
+    return true;
+}
+
+function placeGoogleButton(slotId, mode) {
+    googleAuthMode = mode;
+    googleButtonSlotId = slotId;
+    initializeGoogleIdentity();
+    const button = document.getElementById("google-auth-button");
+    const slot = document.getElementById(slotId);
+    if (button && slot && button.parentElement !== slot) slot.appendChild(button);
+    const help = document.getElementById("google-login-help");
+    if (help) help.textContent = "Google sign-in is available after your student account is activated and linked.";
+}
+
+function openStudentActivationModal() {
+    const modal = document.getElementById("student-activation-modal");
+    const form = document.getElementById("student-activation-form");
+    const status = document.getElementById("activation-status");
+    activationGoogleCredential = "";
+    form?.reset();
+    if (status) status.textContent = "";
+    placeGoogleButton("activation-google-slot", "activation");
+    modal?.classList.remove("hidden");
+    document.getElementById("activation-student-number")?.focus();
+}
+
+function closeStudentActivationModal() {
+    document.getElementById("student-activation-modal")?.classList.add("hidden");
+    document.getElementById("student-activation-form")?.reset();
+    activationGoogleCredential = "";
+    placeGoogleButton("google-auth-home-slot", "login");
+}
+
+async function submitStudentActivation(event) {
+    event.preventDefault();
+    return activateStudentAccount("");
+}
+
+async function activateStudentAccount(googleCredential) {
+    const studentNumber = document.getElementById("activation-student-number")?.value.trim() || "";
+    const activationCode = document.getElementById("activation-one-time-code")?.value.trim() || "";
+    const password = document.getElementById("activation-password")?.value || "";
+    const status = document.getElementById("activation-status");
+    const submit = document.getElementById("activation-submit");
+    const credential = googleCredential || activationGoogleCredential;
+    if (!studentNumber || !activationCode || (!password && !credential)) {
+        if (status) {
+            status.className = "text-sm min-h-5 text-rose-600";
+            status.textContent = !studentNumber || !activationCode
+                ? "Enter the Student Number and one-time code from your card."
+                : "Create a password or use the Google button below.";
+        }
+        return;
+    }
+    if (password && password.length < 8) {
+        if (status) {
+            status.className = "text-sm min-h-5 text-rose-600";
+            status.textContent = "Use a password with at least 8 characters.";
+        }
+        return;
+    }
+    if (submit) submit.disabled = true;
+    if (status) {
+        status.className = "text-sm min-h-5 text-blue-600";
+        status.textContent = "Checking your roster card…";
+    }
+    try {
+        const payload = { student_number: studentNumber, activation_code: activationCode };
+        if (password) payload.password = password;
+        if (credential) payload.google_credential = credential;
+        const response = await fetch("/auth/student/activate", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not activate this account.");
+        document.getElementById("student-activation-modal")?.classList.add("hidden");
+        activationGoogleCredential = "";
+        await completeExternalLogin(data);
+    } catch (error) {
+        if (status) {
+            status.className = "text-sm min-h-5 text-rose-600";
+            status.textContent = error.message || "Activation could not be completed. Check the card or ask your adviser.";
+        }
+    } finally {
+        if (submit) submit.disabled = false;
+    }
+}
+
+async function completeExternalLogin(data) {
+    if (!data?.token || !data?.user) throw new Error("The secure AICEE session could not be started.");
+    currentUser = {
+        ...currentUser,
+        ...data.user,
+        role: String(data.user.role || "student").trim().toLowerCase(),
+        student_number: data.user.student_number || "",
+        grade_level: data.user.grade_level || "",
+        email: data.user.email || "",
+        email_verified: Boolean(data.user.email_verified),
+        google_linked: Boolean(data.user.google_linked),
+        password_login_enabled: data.user.password_login_enabled !== false,
+        must_change_password: Number(data.user.must_change_password) || 0
+    };
+    localStorage.setItem(AICEE_TOKEN_KEY, data.token);
+    localStorage.setItem("user", JSON.stringify(currentUser));
+    if (currentUser.must_change_password === 1) {
+        document.getElementById("login-page")?.classList.add("hidden");
+        document.getElementById("main-app")?.classList.add("hidden");
+        openFirstLoginPasswordModal();
+        return;
+    }
+    document.getElementById("login-page")?.classList.add("hidden");
+    document.getElementById("main-app")?.classList.remove("hidden");
+    createSidebar(currentUser.role);
+    switchRole(currentUser.role);
+    populateProfile();
+    await loadDashboard();
+    if (currentUser.role === "student") await loadDiagnosticProfileData();
+    initCharts();
+    await checkDiagnosticQuiz();
+}
+
+async function handleGoogleAuthCredential(response) {
+    const credential = String(response?.credential || "");
+    if (!credential) return;
+    activationGoogleCredential = credential;
+    if (googleAuthMode === "activation") {
+        await activateStudentAccount(credential);
+        activationGoogleCredential = "";
+        return;
+    }
+    if (googleAuthMode === "link") {
+        const status = document.getElementById("auth-settings-message");
+        if (status) status.textContent = "Linking your Google account…";
+        try {
+            const result = await fetch("/auth/google/link", {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential })
+            });
+            const data = await result.json();
+            if (!result.ok || !data.success) throw new Error(data.message || "Could not link Google.");
+            currentUser.google_linked = true;
+            localStorage.setItem("user", JSON.stringify(currentUser));
+            if (status) status.textContent = data.message;
+            syncStudentAuthSettings();
+            placeGoogleButton("google-auth-home-slot", "login");
+        } catch (error) {
+            if (status) status.textContent = error.message;
+        } finally {
+            activationGoogleCredential = "";
+        }
+        return;
+    }
+    const errorBox = document.getElementById("login-error");
+    if (errorBox) errorBox.textContent = "Checking your linked Google account…";
+    try {
+        const result = await fetch("/auth/google/login", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential })
+        });
+        const data = await result.json();
+        if (!result.ok || !data.success) throw new Error(data.message || "Google sign-in failed.");
+        await completeExternalLogin(data);
+    } catch (error) {
+        if (errorBox) errorBox.textContent = error.message || "Google sign-in could not be verified.";
+    } finally {
+        activationGoogleCredential = "";
+    }
+}
+
+function syncStudentAuthSettings() {
+    const panel = document.getElementById("student-auth-settings");
+    if (!panel) return;
+    const isStudent = currentRole === "student" && Boolean(currentUser.id);
+    panel.classList.toggle("hidden", !isStudent);
+    if (!isStudent) return;
+    const email = document.getElementById("auth-settings-email");
+    const google = document.getElementById("auth-settings-google-status");
+    const input = document.getElementById("verified-email-input");
+    if (email) email.textContent = currentUser.email
+        ? `${currentUser.email}${currentUser.email_verified ? " (verified)" : " (not verified)"}`
+        : "No verified email";
+    if (google) google.textContent = currentUser.google_linked
+        ? "Google account linked. Use Google recovery if you do not use an AICEE password."
+        : "Google account not linked";
+    if (input && !input.value) input.value = currentUser.email || "";
+    if (currentUser.google_linked) {
+        const slot = document.getElementById("settings-google-slot");
+        if (slot) slot.innerHTML = '<span class="text-xs text-emerald-700 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>Google account connected</span>';
+    }
+}
+
+async function requestVerifiedEmail(event) {
+    event.preventDefault();
+    const input = document.getElementById("verified-email-input");
+    const status = document.getElementById("auth-settings-message");
+    const email = String(input?.value || "").trim();
+    if (!email) {
+        if (status) status.textContent = "Enter the email address you can access.";
+        return;
+    }
+    if (status) status.textContent = "Sending a verification link…";
+    try {
+        const response = await fetch("/auth/email/verification/request", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not send the verification link.");
+        if (status) status.textContent = data.message;
+    } catch (error) {
+        if (status) status.textContent = error.message;
+    }
+}
+
+function openPasswordResetFromLink(token) {
+    const tokenInput = document.getElementById("password-reset-token");
+    if (tokenInput) tokenInput.value = token;
+    document.getElementById("password-reset-modal")?.classList.remove("hidden");
+    document.getElementById("password-reset-new")?.focus();
+}
+
+async function submitPasswordReset(event) {
+    event.preventDefault();
+    const token = document.getElementById("password-reset-token")?.value || "";
+    const password = document.getElementById("password-reset-new")?.value || "";
+    const confirm = document.getElementById("password-reset-confirm")?.value || "";
+    const status = document.getElementById("password-reset-status");
+    const button = document.getElementById("password-reset-submit");
+    if (password !== confirm) {
+        if (status) status.textContent = "The passwords do not match.";
+        return;
+    }
+    if (status) status.textContent = "Updating password…";
+    if (button) button.disabled = true;
+    try {
+        const response = await fetch("/reset-password", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, new_password: password })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not reset the password.");
+        document.getElementById("password-reset-modal")?.classList.add("hidden");
+        showMessagePopup("Password updated", "Your password is ready. Sign in with your Student Number and new password.", "success");
+    } catch (error) {
+        if (status) status.textContent = error.message;
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+async function handleOnboardingLink() {
+    const params = new URLSearchParams(window.location.search);
+    const resetToken = params.get("password-reset");
+    const verifyToken = params.get("verify-email");
+    if (!resetToken && !verifyToken) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (resetToken) {
+        openPasswordResetFromLink(resetToken);
+        return;
+    }
+    const status = document.getElementById("login-error");
+    if (status) status.textContent = "Verifying your email link…";
+    try {
+        const response = await fetch("/auth/email/verification/confirm", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: verifyToken })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "This email link is invalid or expired.");
+        if (status) status.textContent = data.message;
+        const savedUser = JSON.parse(localStorage.getItem("user") || "null");
+        if (savedUser?.id) {
+            savedUser.email = data.email || savedUser.email || "";
+            savedUser.email_verified = true;
+            localStorage.setItem("user", JSON.stringify(savedUser));
+            if (currentUser.id) currentUser = { ...currentUser, ...savedUser };
+            syncStudentAuthSettings();
+        }
+    } catch (error) {
+        if (status) status.textContent = error.message;
+    }
+}
+
 async function logout() {
 
     const confirmed =
@@ -3076,6 +3449,11 @@ async function logout() {
         name: "",
         role: "",
         email: "",
+        student_number: "",
+        grade_level: "",
+        email_verified: false,
+        google_linked: false,
+        password_login_enabled: true,
         bio: "",
         section_name: "",
         created_at: null,
@@ -3255,6 +3633,7 @@ async function navigateTo(page) {
             "teacher-ai-insights": "AI Learning Insights",
             "teacher-context": "AI Context Data",
             "admin-accounts": "Account Management",
+            "admin-roster": "Student Roster",
             "admin-sections": "Sections",
             "admin-data-sources": "Data Sources",
             profile: currentRole === "student" ? "My Learning Profile" : (currentRole === "admin" ? "My Admin Profile" : "Profile"),
@@ -3276,6 +3655,18 @@ async function navigateTo(page) {
             animatePage(view);
         }
         await Promise.all([loadAdminAccounts(), loadAdminSections()]);
+        return;
+    }
+
+    if (page === "admin-roster") {
+        if (currentRole !== "admin") return;
+        const view = document.getElementById("admin-roster-view");
+        if (view) {
+            view.classList.remove("hidden");
+            animatePage(view);
+        }
+        placeGoogleButton("google-auth-home-slot", "login");
+        await loadStudentRoster("pending");
         return;
     }
 
@@ -3475,6 +3866,12 @@ async function navigateTo(page) {
         }
 
         syncSettingsControls();
+        syncStudentAuthSettings();
+        if (currentRole === "student" && !currentUser.google_linked) {
+            placeGoogleButton("settings-google-slot", "link");
+        } else {
+            placeGoogleButton("google-auth-home-slot", "login");
+        }
         setActiveSidebarPage("settings");
         return;
     }
@@ -6123,6 +6520,326 @@ async function loadAdminOverview() {
     }
 }
 
+function downloadRosterCsvTemplate() {
+    const csv = "Student Number,Complete Name,Grade Level,Section,School Email\r\n";
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "aicee-student-roster-template.csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+}
+
+function renderRosterPreview(rows) {
+    const container = document.getElementById("roster-preview-rows");
+    if (!container) return;
+    rosterPreviewRows = Array.isArray(rows) ? rows : [];
+    if (!rosterPreviewRows.length) {
+        container.innerHTML = '<p class="p-4 text-sm text-gray-500">The CSV has no student rows.</p>';
+        return;
+    }
+    container.innerHTML = `
+        <table class="min-w-full text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600"><tr><th class="text-left p-3">Row</th><th class="text-left p-3">Student</th><th class="text-left p-3">Grade / Section</th><th class="text-left p-3">Check</th></tr></thead>
+            <tbody>${rosterPreviewRows.map(row => {
+                const rowNumber = Number(row.row_number);
+                const decision = rosterDecisionMap[String(rowNumber)];
+                const possible = Array.isArray(row.possible_matches) ? row.possible_matches : [];
+                const needsReview = Boolean(row.requires_identity_review) && decision === undefined;
+                const decisionControl = possible.length && row.requires_identity_review ? `
+                    <label class="block mt-2"><span class="sr-only">Choose whether to match this legacy student account or create a new account</span><select onchange="setRosterDecision(${rowNumber}, this.value)" class="aicee-input-shell px-3 py-2 w-full text-xs"><option value="">Review possible existing account(s)…</option><option value="new" ${decision === "new" ? "selected" : ""}>Create a new account (confirmed by admin)</option>${possible.map(candidate => `<option value="${Number(candidate.id)}" ${String(decision) === String(candidate.id) ? "selected" : ""} ${candidate.account_status !== "active" ? "disabled" : ""}>Match ${adminEscape(candidate.name)} · ${adminEscape(candidate.section_name)} · ${adminEscape(candidate.email || "no email")}${candidate.account_status !== "active" ? ` · ${adminEscape(candidate.account_status)}` : ""}</option>`).join("")}</select></label>` : "";
+                let statusMarkup = "";
+                if (row.errors?.length) {
+                    statusMarkup = `<span class="font-semibold text-rose-700">${row.errors.map(adminEscape).join("<br>")}</span>`;
+                } else if (needsReview) {
+                    statusMarkup = `<span class="font-semibold text-amber-800">Possible existing account found. Choose a match, or confirm this is a new student.</span>`;
+                } else if (decision === "new") {
+                    statusMarkup = `<span class="font-semibold text-emerald-700">New student account confirmed</span>`;
+                } else if (decision && decision !== "new") {
+                    const selected = possible.find(candidate => String(candidate.id) === String(decision));
+                    statusMarkup = `<span class="font-semibold text-emerald-700">Will preserve and match existing account${selected ? `: ${adminEscape(selected.name)}` : ""}</span>`;
+                } else if (row.match_type) {
+                    statusMarkup = `<span class="font-semibold text-emerald-700">Matches an existing student account by exact email</span>`;
+                } else {
+                    statusMarkup = `<span class="font-semibold text-emerald-700">No similar legacy name found; ready as a new account</span>`;
+                }
+                return `
+                <tr class="border-t border-gray-100 align-top">
+                    <td class="p-3 text-gray-500">${rowNumber || "—"}</td>
+                    <td class="p-3"><strong>${adminEscape(row.name)}</strong><div class="text-gray-500">${adminEscape(row.student_number)}</div><div class="text-[11px] text-gray-400">${adminEscape(row.school_email || "No school email")}</div></td>
+                    <td class="p-3">${adminEscape(row.grade_level)}<div class="text-gray-500">${adminEscape(row.section)}</div></td>
+                    <td class="p-3">${statusMarkup}${decisionControl}</td>
+                </tr>`;
+            }).join("")}</tbody>
+        </table>`;
+    updateRosterPreviewImportState();
+}
+
+function updateRosterPreviewImportState(serverSummary = null) {
+    const commit = document.getElementById("roster-commit-button");
+    const status = document.getElementById("roster-import-status");
+    const summary = document.getElementById("roster-preview-summary");
+    const confirmRow = document.getElementById("roster-new-confirm-row");
+    const confirmCheckbox = document.getElementById("roster-new-confirm");
+    const rows = rosterPreviewRows;
+    const invalid = rows.filter(row => row.errors?.length).length;
+    const unresolved = rows.filter(row => row.requires_identity_review && rosterDecisionMap[String(row.row_number)] === undefined).length;
+    const newAccountCount = rows.filter(row => {
+        if (row.errors?.length) return false;
+        const decision = rosterDecisionMap[String(row.row_number)];
+        if (decision === "new" || row.match_type === "administrator_confirmed_new_account") return true;
+        if (decision && decision !== "new") return false;
+        return !row.match_type && !(Array.isArray(row.possible_matches) && row.possible_matches.length);
+    }).length;
+    const needsNewAccountConfirmation = newAccountCount > 0;
+    if (confirmRow) {
+        confirmRow.classList.toggle("hidden", !needsNewAccountConfirmation);
+        confirmRow.classList.toggle("flex", needsNewAccountConfirmation);
+    }
+    if (!needsNewAccountConfirmation && confirmCheckbox) confirmCheckbox.checked = false;
+    const newAccountsConfirmed = !needsNewAccountConfirmation || Boolean(confirmCheckbox?.checked);
+    rosterPreviewReady = rows.length > 0 && invalid === 0 && unresolved === 0 && newAccountsConfirmed;
+    if (commit) commit.disabled = !rosterPreviewReady;
+    if (summary) summary.textContent = `${rows.length - invalid - unresolved} ready · ${newAccountCount} new accounts · ${invalid} need fixing · ${unresolved} account matches need review · ${rows.length} total`;
+    if (status && document.getElementById("roster-preview-panel")?.classList.contains("hidden") === false) {
+        status.className = `text-sm min-h-5 ${rosterPreviewReady ? "text-emerald-700" : "text-amber-800"}`;
+        status.textContent = rosterPreviewReady
+            ? "Every roster row is checked. Importing will create one-time activation codes."
+            : needsNewAccountConfirmation && !newAccountsConfirmed
+                ? "Review the unmatched rows and confirm that these are genuinely new students before importing. No records have been saved yet."
+                : "Resolve data errors and review possible legacy-account matches before importing. No records have been saved yet.";
+    }
+}
+
+function setRosterDecision(rowNumber, value) {
+    const key = String(Number(rowNumber));
+    if (value) rosterDecisionMap[key] = value;
+    else delete rosterDecisionMap[key];
+    renderRosterPreview(rosterPreviewRows);
+}
+
+async function previewStudentRoster(event) {
+    event.preventDefault();
+    const file = document.getElementById("roster-csv-file")?.files?.[0];
+    const status = document.getElementById("roster-import-status");
+    const panel = document.getElementById("roster-preview-panel");
+    const button = document.getElementById("roster-preview-button");
+    if (!file) {
+        if (status) status.textContent = "Choose a CSV file first.";
+        return;
+    }
+    rosterPreviewFile = file;
+    rosterDecisionMap = {};
+    rosterPreviewRows = [];
+    rosterPreviewReady = false;
+    const confirmCheckbox = document.getElementById("roster-new-confirm");
+    if (confirmCheckbox) confirmCheckbox.checked = false;
+    if (button) button.disabled = true;
+    if (status) status.textContent = "Checking CSV rows and matching existing records…";
+    document.getElementById("activation-cards-panel")?.classList.add("hidden");
+    try {
+        const body = new FormData();
+        body.append("roster", file);
+        const response = await fetch("/admin/student-roster/preview", { method: "POST", body });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not preview the roster.");
+        renderRosterPreview(data.rows || []);
+        if (panel) panel.classList.remove("hidden");
+        updateRosterPreviewImportState(data);
+    } catch (error) {
+        if (panel) panel.classList.remove("hidden");
+        if (status) {
+            status.className = "text-sm min-h-5 text-rose-700";
+            status.textContent = error.message;
+        }
+        const commit = document.getElementById("roster-commit-button");
+        if (commit) commit.disabled = true;
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+async function commitStudentRoster() {
+    if (!rosterPreviewReady || !rosterPreviewFile) return;
+    const status = document.getElementById("roster-import-status");
+    const button = document.getElementById("roster-commit-button");
+    if (button) button.disabled = true;
+    if (status) status.textContent = "Importing roster rows and generating activation cards…";
+    try {
+        const body = new FormData();
+        body.append("roster", rosterPreviewFile);
+        body.append("decisions", JSON.stringify(rosterDecisionMap));
+        body.append("confirm_new_accounts", document.getElementById("roster-new-confirm")?.checked ? "true" : "false");
+        const response = await fetch("/admin/student-roster/import", { method: "POST", body });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            if (Array.isArray(data.rows)) renderRosterPreview(data.rows);
+            throw new Error(data.message || "Roster import failed.");
+        }
+        rosterActivationCards = Array.isArray(data.activation_cards) ? data.activation_cards : [];
+        renderActivationCards();
+        document.getElementById("activation-cards-panel")?.classList.remove("hidden");
+        if (status) {
+            status.className = "text-sm min-h-5 text-emerald-700";
+            status.textContent = `${data.imported_count} roster entries imported. Save or print the codes now.`;
+        }
+        rosterPreviewReady = false;
+        rosterPreviewFile = null;
+        if (document.getElementById("roster-new-confirm")) document.getElementById("roster-new-confirm").checked = false;
+        await loadStudentRoster("pending", 1);
+    } catch (error) {
+        if (status) {
+            status.className = "text-sm min-h-5 text-rose-700";
+            status.textContent = error.message;
+        }
+    } finally {
+        if (button) button.disabled = !rosterPreviewReady;
+    }
+}
+
+function renderActivationCards() {
+    const container = document.getElementById("activation-cards-list");
+    if (!container) return;
+    container.innerHTML = rosterActivationCards.map(card => `
+        <article class="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50 p-4 break-inside-avoid">
+            <div class="text-[10px] uppercase tracking-[0.18em] text-blue-600 font-bold">AICEE student activation</div>
+            <h5 class="font-bold text-gray-900 mt-2">${adminEscape(card.name)}</h5>
+            <p class="text-xs text-gray-600 mt-1">Student Number: <strong>${adminEscape(card.student_number)}</strong></p>
+            <p class="text-xs text-gray-600">Grade ${adminEscape(card.grade_level)} · ${adminEscape(card.section)}</p>
+            <div class="font-mono text-lg tracking-wider text-indigo-700 font-bold mt-3">${adminEscape(card.activation_code)}</div>
+            <p class="text-[10px] text-gray-500 mt-2">One use · Give this card directly to the student</p>
+        </article>`).join("");
+}
+
+function printActivationCards() {
+    if (!rosterActivationCards.length) return;
+    const cards = rosterActivationCards.map(card => `
+        <article class="card"><div class="brand">AICEE STUDENT ACTIVATION</div><h2>${adminEscape(card.name)}</h2><p>Student Number: <strong>${adminEscape(card.student_number)}</strong></p><p>Grade ${adminEscape(card.grade_level)} · ${adminEscape(card.section)}</p><div class="code">${adminEscape(card.activation_code)}</div><p class="note">One use only. Keep this card private and give it directly to the student.</p></article>
+    `).join("");
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+        showMessagePopup("Pop-up blocked", "Allow pop-ups for AICEE, then choose Print cards again.", "warning");
+        return;
+    }
+    printWindow.opener = null;
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>AICEE activation cards</title><style>body{font:14px Arial,sans-serif;color:#172033;margin:16px}.sheet{display:grid;grid-template-columns:1fr 1fr;gap:12px}.card{border:1px solid #b9c8e3;border-radius:14px;padding:18px;break-inside:avoid;min-height:170px}.brand{font-size:10px;letter-spacing:2px;font-weight:700;color:#3465b8}.code{font:700 21px ui-monospace,monospace;letter-spacing:3px;color:#4b42b4;margin-top:20px}.note{font-size:11px;color:#64748b;margin-top:10px}@media print{body{margin:0}.card{border:1px dashed #8ca1c4}}</style></head><body><main class="sheet">${cards}</main><script>window.onload=()=>window.print()<\/script></body></html>`);
+    printWindow.document.close();
+}
+
+function clearActivationCards() {
+    rosterActivationCards = [];
+    document.getElementById("activation-cards-list").innerHTML = "";
+    document.getElementById("activation-cards-panel")?.classList.add("hidden");
+}
+
+function renderStudentRosterRows(data) {
+    const container = document.getElementById("roster-records-list");
+    if (!container) return;
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    if (!rows.length) {
+        container.innerHTML = `<p class="text-sm text-gray-500 p-4">No ${adminEscape(data.status)} roster records found.</p>`;
+        return;
+    }
+    const cards = rows.map(row => {
+        const pending = row.status === "pending";
+        const matched = Boolean(row.matched_user_id);
+        const matchControl = pending && !matched ? `
+            <div class="flex flex-col sm:flex-row gap-2 mt-3">
+                <select id="roster-match-${Number(row.id)}" class="aicee-input-shell px-3 py-2 text-xs grow"><option value="">Match an existing student account (optional)</option>${rosterUnmatchedAccounts.map(account => `<option value="${Number(account.id)}">${adminEscape(account.name)} · ${adminEscape(account.section_name || "No section")} · ${adminEscape(account.email || "no email")}</option>`).join("")}</select>
+                <button type="button" onclick="matchRosterAccount(${Number(row.id)})" class="aicee-secondary-button text-xs justify-center">Match</button>
+            </div>` : "";
+        const controls = pending ? `
+            <div class="flex flex-wrap gap-2 mt-3">
+                <button type="button" onclick="rotateRosterActivationCode(${Number(row.id)})" class="aicee-secondary-button text-xs"><i class="fa-solid fa-arrows-rotate"></i> New code</button>
+                <button type="button" onclick="cancelRosterEntry(${Number(row.id)})" class="aicee-secondary-button text-xs text-rose-700">Cancel pending entry</button>
+            </div>${matchControl}` : "";
+        const accountState = row.account_status && row.account_status !== "active" ? ` · ${adminEscape(row.account_status)}` : "";
+        return `<article class="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"><div class="min-w-0"><h4 class="font-bold text-gray-900 break-words">${adminEscape(row.complete_name)}</h4><p class="text-xs text-gray-600 mt-1">${adminEscape(row.student_number)} · Grade ${adminEscape(row.grade_level)} · ${adminEscape(row.section_name || "Unknown section")}</p><p class="text-[11px] text-gray-400 mt-1">${adminEscape(row.school_email || "No school email")} ${matched ? "· matched to a legacy account" : ""}${accountState}</p></div><span class="rounded-full px-3 py-1 text-xs font-semibold ${pending ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}">${pending ? "Pending activation" : adminEscape(row.account_status || "Active")}</span></div>
+            ${pending && row.activation_expires_at ? `<p class="text-[11px] text-gray-500 mt-2">Code expires: ${adminEscape(new Date(row.activation_expires_at).toLocaleDateString())} · failed tries: ${Number(row.activation_attempts) || 0}</p>` : ""}
+            ${controls}
+        </article>`;
+    }).join("");
+    const pages = Math.max(1, Math.ceil(Number(data.total || 0) / Number(data.limit || 50)));
+    container.innerHTML = `${cards}<div class="flex items-center justify-between pt-2"><button type="button" onclick="loadStudentRoster('${adminEscape(data.status)}', ${Math.max(1, Number(data.page) - 1)})" class="aicee-secondary-button text-xs" ${Number(data.page) <= 1 ? "disabled" : ""}>Previous</button><span class="text-xs text-gray-500">Page ${Number(data.page)} of ${pages} · ${Number(data.total)} records</span><button type="button" onclick="loadStudentRoster('${adminEscape(data.status)}', ${Math.min(pages, Number(data.page) + 1)})" class="aicee-secondary-button text-xs" ${Number(data.page) >= pages ? "disabled" : ""}>Next</button></div>`;
+}
+
+async function loadStudentRoster(status = rosterCurrentStatus, page = 1) {
+    if (currentRole !== "admin") return;
+    rosterCurrentStatus = ["pending", "active", "archived"].includes(status) ? status : "pending";
+    rosterCurrentPage = Math.max(1, Number(page) || 1);
+    const list = document.getElementById("roster-records-list");
+    const audit = document.getElementById("registration-audit-list");
+    if (list) list.innerHTML = '<p class="text-sm text-gray-500 p-4">Loading roster records…</p>';
+    try {
+        const [summaryResponse, rowsResponse, auditResponse, unmatchedResponse] = await Promise.all([
+            fetch("/admin/student-roster/summary"),
+            fetch(`/admin/student-roster?status=${encodeURIComponent(rosterCurrentStatus)}&page=${rosterCurrentPage}&limit=50`),
+            fetch("/admin/student-roster/audit?limit=30"),
+            rosterCurrentStatus === "pending" ? fetch("/admin/student-roster/unmatched-accounts") : Promise.resolve(null)
+        ]);
+        const [summary, rows, logs, unmatched] = await Promise.all([
+            summaryResponse.json(), rowsResponse.json(), auditResponse.json(), unmatchedResponse ? unmatchedResponse.json() : Promise.resolve({ accounts: [] })
+        ]);
+        if (!summaryResponse.ok || !summary.success || !rowsResponse.ok || !rows.success || !auditResponse.ok || !logs.success) throw new Error("Roster dashboard data could not be loaded.");
+        document.getElementById("roster-pending-count").textContent = Number(summary.summary?.pending) || 0;
+        document.getElementById("roster-active-count").textContent = Number(summary.summary?.active) || 0;
+        document.getElementById("roster-archived-count").textContent = Number(summary.summary?.archived) || 0;
+        rosterUnmatchedAccounts = Array.isArray(unmatched.accounts) ? unmatched.accounts : [];
+        renderStudentRosterRows(rows);
+        if (audit) audit.innerHTML = logs.logs?.length ? logs.logs.map(log => `<div class="flex flex-col sm:flex-row sm:justify-between gap-1 rounded-xl bg-slate-50 px-3 py-2 text-xs"><span><strong>${adminEscape(log.event_type.replaceAll("_", " "))}</strong>${log.student_number ? ` · ${adminEscape(log.student_number)}` : ""}${log.affected_name ? ` · ${adminEscape(log.affected_name)}` : ""}</span><span class="text-gray-500">${adminEscape(log.actor_name || "System")} · ${adminEscape(new Date(log.created_at).toLocaleString())}</span></div>`).join("") : '<p class="text-sm text-gray-500">No registration activity yet.</p>';
+    } catch (error) {
+        if (list) list.innerHTML = `<p class="rounded-2xl bg-rose-50 p-4 text-sm text-rose-700">${adminEscape(error.message)}</p>`;
+        if (audit) audit.innerHTML = "";
+    }
+}
+
+async function matchRosterAccount(rosterId) {
+    const selected = document.getElementById(`roster-match-${Number(rosterId)}`)?.value;
+    if (!selected) return showMessagePopup("Choose an account", "Select the matching legacy student only after confirming the official roster identity.", "warning");
+    if (!(await showConfirmPopup({ title: "Match existing student", message: "The existing student account, grades, assessments, and history will be kept and linked to this roster row.", confirmText: "Match account", type: "warning" }))) return;
+    try {
+        const response = await fetch(`/admin/student-roster/${Number(rosterId)}/match`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: Number(selected) })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not match account.");
+        showMessagePopup("Account matched", data.message, "success");
+        await loadStudentRoster("pending", rosterCurrentPage);
+    } catch (error) {
+        showMessagePopup("Could not match account", error.message, "error");
+    }
+}
+
+async function rotateRosterActivationCode(rosterId) {
+    if (!(await showConfirmPopup({ title: "Create a new code?", message: "This replaces the old activation code. The new code will be shown only once.", confirmText: "Create new code", type: "warning" }))) return;
+    try {
+        const response = await fetch(`/admin/student-roster/${Number(rosterId)}/activation-code`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not create a code.");
+        rosterActivationCards = [data.activation_card];
+        renderActivationCards();
+        document.getElementById("activation-cards-panel")?.classList.remove("hidden");
+        document.getElementById("activation-cards-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        await loadStudentRoster("pending", rosterCurrentPage);
+    } catch (error) {
+        showMessagePopup("Code update failed", error.message, "error");
+    }
+}
+
+async function cancelRosterEntry(rosterId) {
+    if (!(await showConfirmPopup({ title: "Cancel pending entry?", message: "This disables its activation code. It does not delete a student account or academic record.", confirmText: "Cancel entry", type: "danger" }))) return;
+    try {
+        const response = await fetch(`/admin/student-roster/${Number(rosterId)}/cancel`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not cancel this entry.");
+        await loadStudentRoster("pending", rosterCurrentPage);
+    } catch (error) {
+        showMessagePopup("Could not cancel entry", error.message, "error");
+    }
+}
+
 async function loadAdminAccounts() {
     if (currentRole !== "admin") return [];
 
@@ -6530,6 +7247,8 @@ async function submitAdminSection(event) {
 window.onload = async function () {
 
     initializeAiceeExperience();
+    initializeGoogleIdentity();
+    await handleOnboardingLink();
 
     const diagnosticForm =
         document.getElementById(
@@ -6565,6 +7284,12 @@ window.onload = async function () {
                 )
                     .trim()
                     .toLowerCase();
+
+            currentUser.student_number = currentUser.student_number || "";
+            currentUser.grade_level = currentUser.grade_level || "";
+            currentUser.email_verified = Boolean(currentUser.email_verified);
+            currentUser.google_linked = Boolean(currentUser.google_linked);
+            currentUser.password_login_enabled = currentUser.password_login_enabled !== false;
 
                     if (
     Number(
@@ -6624,6 +7349,8 @@ window.onload = async function () {
 
     } else if (savedUser || savedToken) {
         clearAiceeSession();
+    activationGoogleCredential = "";
+    placeGoogleButton("google-auth-home-slot", "login");
     }
 
     console.log(
