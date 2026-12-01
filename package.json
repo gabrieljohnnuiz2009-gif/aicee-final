@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "test": "node --test *.test.cjs",
+    "gmail:authorize": "node gmail-oauth-setup.js",
     "start": "node server.js"
   },
   "keywords": [],
