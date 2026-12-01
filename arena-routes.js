@@ -11,7 +11,7 @@ function safeJson(value, fallback = null) {
     try { return JSON.parse(value); } catch { return fallback; }
 }
 
-function registerArenaRoutes({ app, db, authenticateToken, requireRole, generateOpponent, evaluateDebate }) {
+function registerArenaRoutes({ app, db, authenticateToken, requireRole, generateOpponent, evaluateDebate, moderateContent, uploadArenaAttachments, extractArenaAttachments }) {
     // Arena responses are account-specific; never let a browser or intermediary
     // reuse them after a different student signs in on the same device.
     app.use("/api/arena", (_req, res, next) => {
@@ -159,11 +159,33 @@ function registerArenaRoutes({ app, db, authenticateToken, requireRole, generate
         }
     });
 
-    app.post("/api/arena/debates/:id/turns", authenticateToken, requireRole("student"), writingLimiter, async (req, res) => {
+    app.post("/api/arena/debates/:id/turns", authenticateToken, requireRole("student"), writingLimiter, uploadArenaAttachments || ((_req, _res, next) => next()), async (req, res) => {
         const debateId = Number(req.params.id);
         const checked = validateStudentArgument(req.body?.content, 30);
         if (!Number.isSafeInteger(debateId) || debateId < 1 || !checked.ok) {
             return res.status(400).json({ success: false, message: checked.reason || "Invalid debate." });
+        }
+        let attachments = [];
+        try {
+            if (Array.isArray(req.files) && req.files.length && extractArenaAttachments) attachments = await extractArenaAttachments(req.files);
+        } catch (error) {
+            return res.status(400).json({ success: false, message: error.message || "AIcee could not read one of those files." });
+        }
+        const imageAttachments = attachments.filter(item => item.type === "image");
+        const evidenceContext = attachments.filter(item => item.type === "document")
+            .map(item => `--- ${item.name} ---\n${item.text}`)
+            .join("\n\n")
+            .slice(0, 20000);
+        const imageDataUrls = attachments.map((item, index) => item.type === "image"
+            ? `data:${item.mimeType};base64,${req.files[index].buffer.toString("base64")}`
+            : null).filter(Boolean);
+        if (attachments.length && moderateContent) {
+            try {
+                const safety = await moderateContent({ userId: req.auth.userId, source: "arena_debate_attachment", text: `${checked.text}\n\n${evidenceContext.slice(0, 12000)}`, imageDataUrls });
+                if (!safety.allowed) return res.status(422).json({ success: false, code: "CONTENT_NOT_ALLOWED", warning: safety.warning, message: safety.warning });
+            } catch (error) {
+                return res.status(503).json({ success: false, code: error.code || "MODERATION_UNAVAILABLE", message: error.message || "Content safety checks are temporarily unavailable." });
+            }
         }
         const reservationToken = crypto.randomUUID();
         let reservation = null;
@@ -213,8 +235,12 @@ function registerArenaRoutes({ app, db, authenticateToken, requireRole, generate
 
             // Do the model request after releasing the pool connection. The short-lived
             // database reservation prevents duplicate turns while keeping the pool free.
-            const aiReply = await generateOpponent({ debate: reservation.debate, position: reservation.debate.student_position, difficulty: reservation.debate.difficulty, turns: [...reservation.turns, { speaker: "student", phase: studentPhase, content: checked.text }], round: roundNumber });
+            let aiReply = await generateOpponent({ debate: reservation.debate, position: reservation.debate.student_position, difficulty: reservation.debate.difficulty, turns: [...reservation.turns, { speaker: "student", phase: studentPhase, content: checked.text }], round: roundNumber, evidenceContext, imageDataUrls });
             if (!aiReply || typeof aiReply !== "string") throw new Error("AIcee opponent returned no reply");
+            if (moderateContent) {
+                const outputCheck = await moderateContent({ userId: req.auth.userId, source: "arena_debate", direction: "output", text: aiReply });
+                if (!outputCheck.allowed) aiReply = "Let's keep this debate respectful and focused on the topic. What evidence or example supports your point?";
+            }
 
             const saveConnection = await db.getConnection();
             try {
@@ -267,7 +293,11 @@ function registerArenaRoutes({ app, db, authenticateToken, requireRole, generate
                 await connection.rollback();
                 return res.status(409).json({ success: false, message: "Complete all three argument rounds before asking for the final evaluation." });
             }
-            const rawEvaluation = await evaluateDebate({ debate, turns });
+            let rawEvaluation = await evaluateDebate({ debate, turns });
+            if (moderateContent) {
+                const outputCheck = await moderateContent({ userId: req.auth.userId, source: "arena_evaluation", direction: "output", text: JSON.stringify(rawEvaluation || {}) });
+                if (!outputCheck.allowed) rawEvaluation = { criteria: {}, strengths: [], improvements: ["Keep supporting your ideas with clear reasons and relevant evidence."], summary: "You completed the debate and practiced explaining your position." };
+            }
             const evaluation = normalizeEvaluation(rawEvaluation);
             const dailyBonus = debate.mode === "daily" && evaluation.score >= 50 ? 5 : 0;
             const participationBonus = 5;
