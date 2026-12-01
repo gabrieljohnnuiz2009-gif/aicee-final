@@ -923,7 +923,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
                 });
             } catch (deliveryError) {
                 await db.query(`UPDATE email_verification_tokens SET consumed_at = UTC_TIMESTAMP() WHERE token_hash = ?`, [hashOneTimeToken(token)]).catch(() => {});
-                console.error("Email verification delivery failed.", { statusCode: deliveryError.statusCode || null, message: deliveryError?.message || null });
+                console.error("Email verification delivery failed.", { statusCode: deliveryError.statusCode || null });
                 return res.status(503).json({ success: false, message: "Email could not be sent. Check the email service configuration or try again later." });
             }
             return res.json({ success: true, message: "Verification link sent. Check your email; the link expires in 30 minutes." });
@@ -1016,7 +1016,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
                         });
                     } catch (deliveryError) {
                         await db.query(`UPDATE password_reset_tokens SET consumed_at = UTC_TIMESTAMP() WHERE token_hash = ?`, [tokenHash]).catch(() => {});
-                        console.error("Password recovery email delivery failed.", { statusCode: deliveryError.statusCode || null, message: deliveryError?.message || null });
+                        console.error("Password recovery email delivery failed.", { statusCode: deliveryError.statusCode || null });
                     }
                 }
             }
