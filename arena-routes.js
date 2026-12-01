@@ -12,6 +12,14 @@ function safeJson(value, fallback = null) {
 }
 
 function registerArenaRoutes({ app, db, authenticateToken, requireRole, generateOpponent, evaluateDebate }) {
+    // Arena responses are account-specific; never let a browser or intermediary
+    // reuse them after a different student signs in on the same device.
+    app.use("/api/arena", (_req, res, next) => {
+        res.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+        res.set("Vary", "Authorization");
+        next();
+    });
+
     const writingLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         limit: 30,
