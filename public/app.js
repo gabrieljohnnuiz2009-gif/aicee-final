@@ -43,6 +43,9 @@ let authRedirectInProgress = false;
 function clearAiceeSession() {
     localStorage.removeItem("user");
     localStorage.removeItem(AICEE_TOKEN_KEY);
+    if (typeof arenaOwnerId !== "undefined") arenaOwnerId = null;
+    if (typeof activeArenaDebateId !== "undefined") activeArenaDebateId = null;
+    if (typeof activeArenaData !== "undefined") activeArenaData = null;
 }
 
 function showSignedOutScreen(message) {
@@ -7886,6 +7889,7 @@ async function loadDashboard() {
 let arenaTopics = [];
 let activeArenaDebateId = null;
 let activeArenaData = null;
+let arenaOwnerId = null;
 
 function arenaEscape(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -7896,6 +7900,7 @@ function arenaEscape(value) {
 async function arenaRequest(url, options = {}) {
     const response = await fetch(url, {
         ...options,
+        cache: "no-store",
         headers: { "Content-Type": "application/json", ...(options.headers || {}) }
     });
     const data = await response.json().catch(() => ({}));
@@ -7905,6 +7910,16 @@ async function arenaRequest(url, options = {}) {
 
 async function loadArenaHome() {
     if (currentRole !== "student" || !currentUser.id) return;
+    const nextOwnerId = Number(currentUser.id);
+    if (arenaOwnerId !== nextOwnerId) {
+        arenaOwnerId = nextOwnerId;
+        activeArenaDebateId = null;
+        activeArenaData = null;
+        const transcript = document.getElementById("arena-transcript");
+        if (transcript) transcript.replaceChildren();
+        const panel = document.getElementById("arena-debate-panel");
+        if (panel) panel.classList.add("hidden");
+    }
     try {
         const data = await arenaRequest("/api/arena/home");
         arenaTopics = Array.isArray(data.topics) ? data.topics : [];
