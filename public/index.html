@@ -920,12 +920,11 @@
         </button>
 
     </section>
-
+    <section class="arena-dashboard-spotlight">
+        <div class="arena-dashboard-copy"><span class="arena-eyebrow"><i class="fa-solid fa-bolt"></i> AIcee ARENA</span><h3>Bring your ideas to the table.</h3><p>Debate a topic with AIcee, practice supporting your claims, and build points through thoughtful participation.</p><div class="arena-dashboard-rank"><strong id="arena-dashboard-points">—</strong><span id="arena-dashboard-tier">Loading your Arena rank…</span></div></div>
+        <button type="button" onclick="navigateTo('arena')" class="arena-dashboard-cta">Explore Arena <i class="fa-solid fa-arrow-right"></i></button>
+    </section>
 </div>
-                    <section class="arena-dashboard-spotlight">
-                        <div class="arena-dashboard-copy"><span class="arena-eyebrow"><i class="fa-solid fa-bolt"></i> AIcee ARENA</span><h3>Bring your ideas to the table.</h3><p>Debate a topic with AIcee, practice supporting your claims, and build points through thoughtful participation.</p><div class="arena-dashboard-rank"><strong id="arena-dashboard-points">—</strong><span id="arena-dashboard-tier">Loading your Arena rank…</span></div></div>
-                        <button type="button" onclick="navigateTo('arena')" class="arena-dashboard-cta">Explore Arena <i class="fa-solid fa-arrow-right"></i></button>
-                    </section>
                     <!-- WHAT AICEE IS -->
                     <section class="aicee-panel p-5 sm:p-7 hidden">
                         <!-- Intentionally hidden as duplicate of above block for cleanliness -->
@@ -973,7 +972,7 @@
     <section id="arena-debate-panel" class="arena-section-card hidden" aria-live="polite">
         <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"><div><p class="aicee-kicker" id="arena-debate-phase">ROUND 1 · OPENING ARGUMENT</p><h3 class="text-xl sm:text-2xl font-bold mt-1" id="arena-debate-title">Your debate</h3><p class="text-sm text-gray-500 mt-2" id="arena-debate-context"></p></div><span class="arena-position-tag" id="arena-debate-position"></span></div>
         <div id="arena-transcript" class="arena-transcript mt-5" aria-live="polite"></div>
-        <form id="arena-turn-form" class="mt-5 space-y-3" onsubmit="submitArenaTurn(event)"><label id="arena-turn-label" class="arena-label" for="arena-turn-input">Your opening argument</label><textarea id="arena-turn-input" class="aicee-input-shell w-full min-h-32 p-4" maxlength="2500" placeholder="Share one clear claim and explain why you think it is true…" required></textarea><div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><span id="arena-turn-status" class="text-sm text-gray-500" role="status">Use your own words and support your idea with a reason or example.</span><button id="arena-turn-button" type="submit" class="aicee-primary-button justify-center"><i class="fa-solid fa-paper-plane"></i> Submit argument</button></div></form>
+        <form id="arena-turn-form" class="mt-5 space-y-3" onsubmit="submitArenaTurn(event)"><label id="arena-turn-label" class="arena-label" for="arena-turn-input">Your opening argument</label><textarea id="arena-turn-input" class="aicee-input-shell w-full min-h-32 p-4" maxlength="2500" placeholder="Share one clear claim and explain why you think it is true…" required></textarea><div class="flex flex-wrap items-center gap-2"><input id="arena-file-input" type="file" class="hidden" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp" onchange="handleArenaAttachmentSelection(this)"><button id="arena-attach-button" type="button" onclick="document.getElementById('arena-file-input').click()" class="arena-quiet-button"><i class="fa-solid fa-paperclip"></i> Add evidence</button><span id="arena-attachment-status" class="text-xs text-gray-500" role="status">Files are only used for this round and are not stored.</span></div><div id="arena-attachments-preview" class="hidden flex flex-wrap gap-2" aria-live="polite"></div><div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div class="flex items-center gap-3"><button type="button" id="arena-voice-button" onclick="toggleAiceeVoiceInput('arena-turn-input','arena-voice-status',this)" class="arena-quiet-button" aria-label="Record an argument"><i class="fa-solid fa-microphone"></i> Speak</button><span id="arena-voice-status" class="text-xs text-gray-500" role="status">Voice transcript appears here for editing before you submit.</span></div><span id="arena-turn-status" class="text-sm text-gray-500" role="status">Use your own words and support your idea with a reason or example.</span><button id="arena-turn-button" type="submit" class="aicee-primary-button justify-center"><i class="fa-solid fa-paper-plane"></i> Submit argument</button></div></form>
         <div id="arena-evaluation" class="hidden mt-6"></div>
     </section>
 
@@ -1114,6 +1113,24 @@
     </div>
 </div>
 <!-- END ADMIN DASHBOARD -->
+
+<!-- CONTENT SAFETY ADMIN -->
+<div id="admin-content-safety-view" class="hidden space-y-6 sm:space-y-8 w-full max-w-full">
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div><p class="aicee-kicker">Platform protection</p><h2 class="text-2xl sm:text-3xl font-bold mt-1">Content Safety</h2><p class="text-sm text-gray-500 mt-2 max-w-2xl">Review moderation activity. Private chat text is not copied into this dashboard; only flagged public excerpts may be shown.</p></div>
+        <button type="button" onclick="loadContentSafetyAdmin()" class="aicee-secondary-button"><i class="fa-solid fa-rotate"></i> Refresh</button>
+    </div>
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
+        <article class="aicee-panel p-4 sm:p-5"><small class="text-gray-500">Checks · last 30 days</small><strong id="safety-total" class="block text-3xl mt-2">—</strong></article>
+        <article class="aicee-panel p-4 sm:p-5"><small class="text-gray-500">Blocked</small><strong id="safety-blocked" class="block text-3xl mt-2 text-rose-600">—</strong></article>
+        <article class="aicee-panel p-4 sm:p-5"><small class="text-gray-500">Input checks</small><strong id="safety-inputs" class="block text-3xl mt-2">—</strong></article>
+        <article class="aicee-panel p-4 sm:p-5"><small class="text-gray-500">AI output checks</small><strong id="safety-outputs" class="block text-3xl mt-2">—</strong></article>
+    </div>
+    <section class="aicee-panel p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-lg font-bold">Flagged & unavailable checks</h3><p class="text-xs text-gray-500 mt-1">Events include category and time; private message contents are not retained.</p></div><span id="safety-status" class="text-xs text-gray-500" role="status"></span></div>
+        <div id="content-safety-events" class="mt-4 space-y-3"><p class="text-sm text-gray-500">Loading moderation activity…</p></div>
+    </section>
+</div>
 
 <!-- ADMIN ACCOUNT MANAGEMENT -->
 <div id="admin-accounts-view" class="hidden space-y-5 sm:space-y-7 w-full max-w-full">
@@ -2291,11 +2308,22 @@
                 <select id="ai-module-select" class="w-full bg-gray-800 text-xs md:text-sm rounded-xl p-2 md:p-2.5 border border-gray-700 text-gray-200 focus:outline-none focus:border-blue-500">
                     <option value="">No specific learning material</option>
                 </select>
-                <div class="flex gap-2">
-                    <input type="text" id="ai-input" placeholder="Ask AIcee..." onkeydown="if(event.key==='Enter') sendAIMessage()" class="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 md:px-4 md:py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                <div id="ai-attachment-preview" class="hidden flex flex-wrap gap-2" aria-live="polite"></div>
+                <p id="ai-voice-status" class="min-h-4 text-[11px] text-slate-400" role="status">Attachments and recordings are used for this turn only.</p>
+                <div class="flex flex-wrap sm:flex-nowrap gap-2">
+                    <input id="ai-file-input" type="file" class="hidden" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp" onchange="handleAIAttachmentSelection(this)">
+                    <button type="button" id="ai-attach-button" onclick="document.getElementById('ai-file-input').click()" class="bg-gray-800 border border-gray-700 text-slate-200 px-3 py-2 rounded-xl hover:border-blue-500" aria-label="Attach learning files" title="Attach up to 4 files"><i class="fa-solid fa-paperclip"></i></button>
+                    <button type="button" id="ai-voice-button" onclick="toggleAiceeVoiceInput('ai-input','ai-voice-status',this)" class="bg-gray-800 border border-gray-700 text-slate-200 px-3 py-2 rounded-xl hover:border-blue-500" aria-label="Record a voice question" title="Record a voice question"><i class="fa-solid fa-microphone"></i></button>
+                    <input type="text" id="ai-input" placeholder="Ask AIcee..." onkeydown="if(event.key==='Enter') sendAIMessage()" class="flex-1 min-w-[150px] bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 md:px-4 md:py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
                     <button type="button" id="ai-send-button" onclick="sendAIMessage()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 md:px-5 md:py-2.5 rounded-xl font-semibold text-sm transition-colors shrink-0">
                         Send
                     </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-400">
+                    <label class="inline-flex items-center gap-2"><input id="ai-voice-output" type="checkbox" onchange="setAiceeVoiceOutput(this.checked)"> Speak AIcee replies</label>
+                    <label class="inline-flex items-center gap-2">Voice <select id="ai-voice-select" onchange="saveAiceeVoicePreference()" class="bg-gray-800 border border-gray-700 rounded-lg px-2 py-1 max-w-32"><option value="">Default</option></select></label>
+                    <label class="inline-flex items-center gap-2">Speed <input id="ai-voice-speed" type="range" min="0.75" max="1.25" step="0.05" value="1" oninput="saveAiceeVoicePreference()" class="w-20"></label>
+                    <button type="button" onclick="replayLastAIceeSpeech()" class="hover:text-white"><i class="fa-solid fa-rotate-right"></i> Replay</button>
                 </div>
             </div>
         </div>

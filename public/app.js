@@ -31,6 +31,11 @@ let rosterCurrentPage = 1;
 let rosterUnmatchedAccounts = [];
 let rosterPreviewFile = null;
 let rosterPreviewRows = [];
+let aiPendingAttachments = [];
+let activeAiceeRecorder = null;
+let activeAiceeMicStream = null;
+let activeAiceeVoiceTarget = null;
+let lastAIceeSpeechText = "";
 let rosterDecisionMap = {};
 const AICEE_API_ORIGIN =
     ((window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port === "5500")
@@ -1054,6 +1059,10 @@ function createSidebar(role) {
                 <i class="fa-solid fa-bolt w-5 text-indigo-500"></i>
                 <span class="font-medium">Arena Management</span>
             </a>
+            <a onclick="navigateTo('admin-content-safety')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
+                <i class="fa-solid fa-shield-halved w-5 text-rose-500"></i>
+                <span class="font-medium">Content Safety</span>
+            </a>
             <a onclick="navigateTo('admin-sections')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-school w-5"></i>
                 <span class="font-medium">Sections</span>
@@ -1205,6 +1214,7 @@ function hideAllDashboards() {
         'admin-roster-view',
         'admin-sections-view',
         'admin-data-sources-view',
+        'admin-content-safety-view',
         'arena-view',
         'arena-admin-view',
     ];
@@ -3660,6 +3670,7 @@ async function navigateTo(page) {
             "admin-roster": "Student Roster",
             "admin-sections": "Sections",
             "admin-data-sources": "Data Sources",
+            "admin-content-safety": "Content Safety",
             arena: "AIcee Arena",
             "admin-arena": "Arena Management",
             profile: currentRole === "student" ? "My Learning Profile" : (currentRole === "admin" ? "My Admin Profile" : "Profile"),
@@ -3692,6 +3703,17 @@ async function navigateTo(page) {
             animatePage(view);
         }
         await loadArenaAdmin();
+        return;
+    }
+
+    if (page === "admin-content-safety") {
+        if (currentRole !== "admin") return;
+        const view = document.getElementById("admin-content-safety-view");
+        if (view) {
+            view.classList.remove("hidden");
+            animatePage(view);
+        }
+        await loadContentSafetyAdmin();
         return;
     }
 
@@ -4196,12 +4218,16 @@ function showAIceeThinkingIndicator(selectedMaterial = null) {
 function setAIceeComposerBusy(isBusy) {
     const input = document.getElementById("ai-input");
     const select = document.getElementById("ai-module-select");
+    const attachButton = document.getElementById("ai-attach-button");
+    const voiceButton = document.getElementById("ai-voice-button");
     const sendButton =
         document.getElementById("ai-send-button") ||
         document.querySelector('#ai-modal button[onclick*="sendAIMessage"]');
 
     if (input) input.disabled = Boolean(isBusy);
     if (select) select.disabled = Boolean(isBusy);
+    if (attachButton) attachButton.disabled = Boolean(isBusy);
+    if (voiceButton) voiceButton.disabled = Boolean(isBusy);
     if (sendButton) {
         sendButton.disabled = Boolean(isBusy);
         sendButton.classList.toggle("aicee-send-busy", Boolean(isBusy));
@@ -4441,13 +4467,164 @@ function closeAIModal() {
     }, 180);
 }
 
+function handleAIAttachmentSelection(input) {
+    const status = document.getElementById("ai-voice-status");
+    const selected = Array.from(input?.files || []);
+    const remaining = Math.max(0, 4 - aiPendingAttachments.length);
+    for (const file of selected.slice(0, remaining)) {
+        if (file.size > 10 * 1024 * 1024) {
+            if (status) status.textContent = `${file.name} is over the 10 MB per-file limit.`;
+            continue;
+        }
+        if (aiPendingAttachments.some(item => item.file.name === file.name && item.file.size === file.size)) continue;
+        const isImage = /^image\/(png|jpeg|webp)$/i.test(file.type);
+        aiPendingAttachments.push({ file, previewUrl: isImage ? URL.createObjectURL(file) : "" });
+    }
+    if (selected.length > remaining && status) status.textContent = "You can attach up to 4 files to one message.";
+    if (input) input.value = "";
+    renderAIAttachmentPreview();
+}
+
+function renderAIAttachmentPreview() {
+    const container = document.getElementById("ai-attachment-preview");
+    if (!container) return;
+    container.replaceChildren();
+    container.classList.toggle("hidden", aiPendingAttachments.length === 0);
+    aiPendingAttachments.forEach((item, index) => {
+        const card = document.createElement("div");
+        card.className = "flex items-center gap-2 bg-gray-800 border border-gray-700 rounded-xl px-2 py-1.5 max-w-full";
+        if (item.previewUrl) {
+            const preview = document.createElement("img"); preview.src = item.previewUrl; preview.alt = ""; preview.className = "w-9 h-9 object-cover rounded-lg"; card.append(preview);
+        } else {
+            const icon = document.createElement("i"); icon.className = "fa-solid fa-file-lines text-blue-300 px-1"; card.append(icon);
+        }
+        const label = document.createElement("span"); label.className = "text-xs text-slate-200 truncate max-w-[180px]"; label.textContent = `${item.file.name} · ${(item.file.size / 1024 / 1024).toFixed(1)} MB`; card.append(label);
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-slate-400 hover:text-rose-300 px-1"; remove.setAttribute("aria-label", `Remove ${item.file.name}`); remove.innerHTML = "<i class=\"fa-solid fa-xmark\"></i>"; remove.addEventListener("click", () => removeAIAttachment(index)); card.append(remove);
+        container.append(card);
+    });
+}
+
+function removeAIAttachment(index) {
+    const [removed] = aiPendingAttachments.splice(index, 1);
+    if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+    renderAIAttachmentPreview();
+}
+
+async function toggleAiceeVoiceInput(targetId, statusId, button) {
+    const status = document.getElementById(statusId);
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    if (activeAiceeRecorder?.state === "recording") {
+        if (activeAiceeVoiceTarget !== targetId) {
+            if (status) status.textContent = "Finish the recording already in progress first.";
+            return;
+        }
+        if (status) status.textContent = "Sending the recording securely for transcription…";
+        activeAiceeRecorder.stop();
+        return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        if (status) status.textContent = "Voice recording is not supported in this browser. You can type your message instead.";
+        return;
+    }
+    try {
+        activeAiceeMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(type => MediaRecorder.isTypeSupported(type));
+        activeAiceeRecorder = new MediaRecorder(activeAiceeMicStream, mimeType ? { mimeType } : undefined);
+        activeAiceeVoiceTarget = targetId;
+        const recorder = activeAiceeRecorder;
+        const chunks = [];
+        recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+        recorder.onstop = async () => {
+            const stream = activeAiceeMicStream;
+            stream?.getTracks().forEach(track => track.stop());
+            activeAiceeMicStream = null;
+            activeAiceeRecorder = null;
+            activeAiceeVoiceTarget = null;
+            if (button) { button.disabled = true; button.innerHTML = "<i class=\"fa-solid fa-spinner fa-spin\"></i>"; }
+            try {
+                const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+                const extension = blob.type.includes("mp4") ? ".m4a" : blob.type.includes("ogg") ? ".ogg" : ".webm";
+                const form = new FormData();
+                form.append("audio", new File([blob], `aicee-voice${extension}`, { type: blob.type }));
+                const response = await fetch("/api/ai/transcribe", { method: "POST", body: form });
+                const data = await response.json();
+                if (!response.ok || !data.success) throw new Error(data.message || "Could not transcribe this recording.");
+                const transcript = String(data.text || "").trim();
+                if (transcript) {
+                    target.value = `${target.value.trim()}${target.value.trim() ? " " : ""}${transcript}`.slice(0, target.maxLength > 0 ? target.maxLength : 4000);
+                    target.focus();
+                }
+                if (status) status.textContent = data.needs_revision ? `${data.warning} Edit or remove the transcript before you send it.` : "Transcript added. Review or edit it before sending. Audio is not stored.";
+            } catch (error) {
+                if (status) status.textContent = error.message || "Voice transcription failed. Try again or type instead.";
+            } finally {
+                if (button) { button.disabled = false; button.innerHTML = button.id === "arena-voice-button" ? "<i class=\"fa-solid fa-microphone\"></i> Speak" : "<i class=\"fa-solid fa-microphone\"></i>"; }
+            }
+        };
+        recorder.start();
+        if (button) { button.innerHTML = "<i class=\"fa-solid fa-stop\"></i> Stop"; button.setAttribute("aria-label", "Stop recording"); }
+        if (status) status.textContent = "Recording… select Stop when finished. Nothing is sent until you stop.";
+    } catch (error) {
+        activeAiceeMicStream?.getTracks().forEach(track => track.stop());
+        activeAiceeMicStream = null;
+        if (status) status.textContent = error.name === "NotAllowedError" ? "Microphone permission was denied. Type your message or allow microphone access in your browser." : "Could not start the microphone. Check your device and retry.";
+    }
+}
+
+function setAiceeVoiceOutput(enabled) {
+    localStorage.setItem("aicee_voice_output", enabled ? "true" : "false");
+    if (!enabled && window.speechSynthesis) window.speechSynthesis.cancel();
+}
+
+function saveAiceeVoicePreference() {
+    localStorage.setItem("aicee_voice_uri", document.getElementById("ai-voice-select")?.value || "");
+    localStorage.setItem("aicee_voice_rate", document.getElementById("ai-voice-speed")?.value || "1");
+}
+
+function initializeAiceeVoiceControls() {
+    const output = document.getElementById("ai-voice-output");
+    const select = document.getElementById("ai-voice-select");
+    const speed = document.getElementById("ai-voice-speed");
+    if (output) output.checked = localStorage.getItem("aicee_voice_output") === "true";
+    if (speed) speed.value = localStorage.getItem("aicee_voice_rate") || "1";
+    const populate = () => {
+        if (!select || !window.speechSynthesis) return;
+        const selectedValue = localStorage.getItem("aicee_voice_uri") || "";
+        select.replaceChildren(new Option("Default", ""));
+        window.speechSynthesis.getVoices().forEach(voice => select.add(new Option(`${voice.name} (${voice.lang})`, voice.voiceURI)));
+        select.value = selectedValue;
+        if (selectedValue && select.value !== selectedValue) select.value = "";
+    };
+    populate();
+    if (window.speechSynthesis) window.speechSynthesis.addEventListener("voiceschanged", populate);
+}
+
+function speakAIceeText(text, force = false) {
+    const message = String(text || "").trim();
+    if (!message || !window.speechSynthesis || (!force && document.getElementById("ai-voice-output")?.checked !== true)) return;
+    lastAIceeSpeechText = message;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(message);
+    const voiceUri = document.getElementById("ai-voice-select")?.value;
+    const voice = window.speechSynthesis.getVoices().find(item => item.voiceURI === voiceUri);
+    if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+    utterance.rate = Number(document.getElementById("ai-voice-speed")?.value || 1);
+    window.speechSynthesis.speak(utterance);
+}
+
+function replayLastAIceeSpeech() {
+    if (lastAIceeSpeechText) speakAIceeText(lastAIceeSpeechText, true);
+}
+
 // 8. I-send ang message sa AI
 async function sendAIMessage() {
     const input = document.getElementById("ai-input");
-    if (!input || input.disabled || !input.value.trim()) return;
+    if (!input || input.disabled || (!input.value.trim() && !aiPendingAttachments.length)) return;
 
     const chat = document.getElementById("ai-chat-log");
-    const question = input.value.trim();
+    const question = input.value.trim() || "Help me understand the attached learning material. Start with a guiding question.";
+    const selectedAttachments = aiPendingAttachments.slice();
     const select = document.getElementById("ai-module-select");
     const moduleId = select?.value ? Number(select.value) : null;
     
@@ -4472,37 +4649,53 @@ async function sendAIMessage() {
         }
     }
 
-    appendAIChatMessage("user", question, { moduleTitle: selectedMaterial?.title || null });
-    input.value = "";
-    if (chat) chat.scrollTop = chat.scrollHeight;
-
     setAIceeComposerBusy(true);
     const thinkingIndicator = typeof showAIceeThinkingIndicator === "function" ? showAIceeThinkingIndicator(selectedMaterial) : null;
 
     try {
-        const response = await fetch("/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                message: question,
-                userId: currentUser.id,
-                conversationId: currentConversationId,
-                moduleId: moduleId
-            })
-        });
+        let response;
+        if (selectedAttachments.length) {
+            const form = new FormData();
+            form.append("message", question);
+            form.append("userId", String(currentUser.id));
+            form.append("conversationId", String(currentConversationId));
+            if (moduleId) form.append("moduleId", String(moduleId));
+            selectedAttachments.forEach(item => form.append("attachments", item.file, item.file.name));
+            const status = document.getElementById("ai-voice-status");
+            if (status) status.textContent = "Uploading and reading attachments securely…";
+            response = await fetch("/chat", { method: "POST", body: form });
+        } else {
+            response = await fetch("/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: question, userId: currentUser.id, conversationId: currentConversationId, moduleId })
+            });
+        }
 
         const data = await response.json();
         thinkingIndicator?.remove();
 
-        if (!response.ok) throw new Error(data?.message || data?.reply || "Request failed.");
+        if (!response.ok) {
+            appendAIChatMessage("model", String(data?.warning || data?.message || data?.reply || "Request failed."), { warning: response.status === 422, fallback: response.status !== 422 });
+            return;
+        }
 
+        const attachmentNames = selectedAttachments.map(item => item.file.name);
+        const shownQuestion = attachmentNames.length ? `${question}\n\nAttached: ${attachmentNames.join(", ")}` : question;
+        appendAIChatMessage("user", shownQuestion, { moduleTitle: selectedMaterial?.title || null });
+        input.value = "";
+        for (const item of selectedAttachments) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        aiPendingAttachments = [];
+        renderAIAttachmentPreview();
+        const status = document.getElementById("ai-voice-status");
+        if (status) status.textContent = "Attachments and recordings are used for this turn only.";
         if (data.warning) appendAIChatMessage("model", data.warning, { warning: true });
         appendAIChatMessage("model", String(data.reply || "No response."), { fallback: Boolean(data.fallback) });
-        
+        speakAIceeText(data.reply);
         if (chat) chat.scrollTop = chat.scrollHeight;
     } catch (error) {
         thinkingIndicator?.remove();
-        appendAIChatMessage("model", error.message.includes("Failed to fetch") ? "AIcee is unavailable." : `Error: ${error.message}`, { fallback: true });
+        appendAIChatMessage("model", error.message.includes("Failed to fetch") ? "AIcee is unavailable." : error.message, { fallback: true });
         if (chat) chat.scrollTop = chat.scrollHeight;
     } finally {
         setAIceeComposerBusy(false);
@@ -7317,6 +7510,7 @@ async function submitAdminSection(event) {
 window.onload = async function () {
 
     initializeAiceeExperience();
+    initializeAiceeVoiceControls();
     initializeGoogleIdentity();
     await handleOnboardingLink();
 
@@ -7901,11 +8095,52 @@ async function arenaRequest(url, options = {}) {
     const response = await fetch(url, {
         ...options,
         cache: "no-store",
-        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+        headers: { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...(options.headers || {}) }
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) throw new Error(data.message || "Arena request failed.");
     return data;
+}
+
+let arenaPendingAttachments = [];
+
+function handleArenaAttachmentSelection(input) {
+    const status = document.getElementById("arena-attachment-status");
+    const selected = Array.from(input?.files || []);
+    const remaining = Math.max(0, 4 - arenaPendingAttachments.length);
+    for (const file of selected.slice(0, remaining)) {
+        if (file.size > 10 * 1024 * 1024) {
+            if (status) status.textContent = `${file.name} is over the 10 MB limit.`;
+            continue;
+        }
+        if (arenaPendingAttachments.some(item => item.file.name === file.name && item.file.size === file.size)) continue;
+        const isImage = /^image\/(png|jpeg|webp)$/i.test(file.type);
+        arenaPendingAttachments.push({ file, previewUrl: isImage ? URL.createObjectURL(file) : "" });
+    }
+    if (selected.length > remaining && status) status.textContent = "You can attach up to 4 files for one debate round.";
+    if (input) input.value = "";
+    renderArenaAttachmentPreview();
+}
+
+function renderArenaAttachmentPreview() {
+    const container = document.getElementById("arena-attachments-preview");
+    if (!container) return;
+    container.replaceChildren();
+    container.classList.toggle("hidden", arenaPendingAttachments.length === 0);
+    arenaPendingAttachments.forEach((item, index) => {
+        const card = document.createElement("div"); card.className = "flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 max-w-full";
+        if (item.previewUrl) { const image = document.createElement("img"); image.src = item.previewUrl; image.alt = ""; image.className = "w-9 h-9 object-cover rounded-lg"; card.append(image); }
+        else { const icon = document.createElement("i"); icon.className = "fa-solid fa-file-lines text-blue-500 px-1"; card.append(icon); }
+        const name = document.createElement("span"); name.className = "text-xs truncate max-w-[180px]"; name.textContent = item.file.name; card.append(name);
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-gray-500 hover:text-rose-600 px-1"; remove.setAttribute("aria-label", `Remove ${item.file.name}`); remove.textContent = "×"; remove.addEventListener("click", () => removeArenaAttachment(index)); card.append(remove);
+        container.append(card);
+    });
+}
+
+function removeArenaAttachment(index) {
+    const [removed] = arenaPendingAttachments.splice(index, 1);
+    if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+    renderArenaAttachmentPreview();
 }
 
 async function loadArenaHome() {
@@ -8077,13 +8312,34 @@ async function submitArenaTurn(event) {
     if (!activeArenaDebateId) return;
     const button = document.getElementById("arena-turn-button");
     const status = document.getElementById("arena-turn-status");
+    const attachmentStatus = document.getElementById("arena-attachment-status");
     const content = document.getElementById("arena-turn-input")?.value || "";
+    const files = arenaPendingAttachments.map(item => item.file);
     if (button) button.disabled = true;
     if (status) status.textContent = "AIcee is considering your argument…";
+    if (attachmentStatus && files.length) attachmentStatus.textContent = `Checking ${files.length} evidence file${files.length === 1 ? "" : "s"}…`;
     try {
-        await arenaRequest(`/api/arena/debates/${activeArenaDebateId}/turns`, { method: "POST", body: JSON.stringify({ content }) });
+        let body;
+        if (files.length) {
+            body = new FormData();
+            body.append("content", content);
+            files.forEach(file => body.append("attachments", file, file.name));
+        } else {
+            body = JSON.stringify({ content });
+        }
+        const turnResult = await arenaRequest(`/api/arena/debates/${activeArenaDebateId}/turns`, { method: "POST", body });
+        arenaPendingAttachments.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+        arenaPendingAttachments = [];
+        renderArenaAttachmentPreview();
+        const input = document.getElementById("arena-turn-input");
+        if (input) input.value = "";
+        if (attachmentStatus) attachmentStatus.textContent = "Files are only used for this round and are not stored.";
         await openArenaDebate(activeArenaDebateId);
-    } catch (error) { if (status) status.textContent = error.message; }
+        if (turnResult?.aicee?.content) speakAIceeText(turnResult.aicee.content);
+    } catch (error) {
+        if (status) status.textContent = error.message;
+        if (attachmentStatus && files.length) attachmentStatus.textContent = "Your files are still attached. Fix the issue above and try again.";
+    }
     finally { if (button) button.disabled = false; }
 }
 
@@ -8130,6 +8386,65 @@ async function reportArenaPost(postId) {
     if (!allowed.includes(normalized)) return showMessagePopup("Choose a listed reason", "Use bullying, personal_information, harmful_content, or other.", "warning");
     try { const data = await arenaRequest(`/api/arena/community/${Number(postId)}/report`, { method: "POST", body: JSON.stringify({ reason: normalized }) }); showMessagePopup("Report submitted", data.message, "success"); }
     catch (error) { showMessagePopup("Could not report", error.message, "error"); }
+}
+
+async function loadContentSafetyAdmin() {
+    if (currentRole !== "admin") return;
+    const status = document.getElementById("safety-status");
+    const list = document.getElementById("content-safety-events");
+    if (status) status.textContent = "Loading…";
+    try {
+        const response = await fetch("/api/content-safety/overview");
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not load content-safety records.");
+        const summary = data.summary || {};
+        const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = Number(value || 0).toLocaleString(); };
+        set("safety-total", summary.total); set("safety-blocked", summary.blocked); set("safety-inputs", summary.input_checks); set("safety-outputs", summary.output_checks);
+        if (status) status.textContent = `${(data.events || []).length} recent events`;
+        if (!list) return;
+        list.replaceChildren();
+        const events = Array.isArray(data.events) ? data.events : [];
+        if (!events.length) {
+            const empty = document.createElement("p"); empty.className = "text-sm text-gray-500"; empty.textContent = "No flagged or unavailable moderation events."; list.append(empty); return;
+        }
+        for (const item of events) {
+            const card = document.createElement("article"); card.className = "rounded-2xl border border-slate-200 bg-slate-50 p-4";
+            const header = document.createElement("div"); header.className = "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2";
+            const heading = document.createElement("strong"); heading.className = "text-sm"; heading.textContent = `${String(item.action || "event").toUpperCase()} · ${item.source || "platform"}`;
+            const meta = document.createElement("span"); meta.className = "text-xs text-gray-500";
+            const timestamp = item.created_at ? new Date(item.created_at).toLocaleString() : "Time unavailable";
+            meta.textContent = `${item.direction || "input"} · ${timestamp}`;
+            header.append(heading, meta); card.append(header);
+            let categories = [];
+            try { categories = Array.isArray(item.categories_json) ? item.categories_json : JSON.parse(item.categories_json || "[]"); } catch { categories = []; }
+            const category = document.createElement("p"); category.className = "text-xs text-rose-700 mt-2"; category.textContent = `Category: ${categories.join(", ") || "Safety service unavailable"}`; card.append(category);
+            const excerpt = document.createElement("p"); excerpt.className = "text-sm text-gray-700 mt-2 whitespace-pre-wrap break-words";
+            excerpt.textContent = item.content_excerpt || "Private content was not retained."; card.append(excerpt);
+            const footer = document.createElement("div"); footer.className = "flex items-center justify-between gap-3 mt-3";
+            const review = document.createElement("span"); review.className = "text-xs text-gray-500"; review.textContent = `Review: ${String(item.review_status || "needs_review").replaceAll("_", " ")}`; footer.append(review);
+            if (item.review_status === "needs_review") {
+                const actions = document.createElement("div"); actions.className = "flex gap-2";
+                for (const [action, label] of [["reviewed", "Mark reviewed"], ["dismissed", "Dismiss"]]) {
+                    const button = document.createElement("button"); button.type = "button"; button.className = "aicee-secondary-button text-xs"; button.textContent = label;
+                    button.addEventListener("click", () => reviewContentSafetyEvent(item.id, action)); actions.append(button);
+                }
+                footer.append(actions);
+            }
+            card.append(footer); list.append(card);
+        }
+    } catch (error) {
+        if (status) status.textContent = error.message;
+        if (list) { list.replaceChildren(); const message = document.createElement("p"); message.className = "text-sm text-amber-700"; message.textContent = error.message; list.append(message); }
+    }
+}
+
+async function reviewContentSafetyEvent(id, status) {
+    try {
+        const response = await fetch(`/api/content-safety/events/${Number(id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || "Could not update this review.");
+        await loadContentSafetyAdmin();
+    } catch (error) { showMessagePopup("Review not saved", error.message, "error"); }
 }
 
 async function loadArenaAdmin() {
