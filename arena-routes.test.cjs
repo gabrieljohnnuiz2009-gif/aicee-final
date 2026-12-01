@@ -172,3 +172,35 @@ test("turn endpoint releases the DB connection for AI generation and persists bo
         assert.equal(state.debate.turn_lock_token, null);
     });
 });
+
+test("Arena home scopes every learner's progress to the authenticated account and disables caching", async () => {
+    const scopedUserIds = [];
+    const db = {
+        async query(sql, params = []) {
+            if (sql.includes("COUNT(*) AS debates") || sql.includes("SUM(points_awarded)")) {
+                scopedUserIds.push(Number(params[0]));
+                if (sql.includes("COUNT(*) AS debates")) return [[{ debates: 1, completed: 0, strong_debates: 0 }], []];
+                return [[{ points: 0 }], []];
+            }
+            if (sql.includes("FROM arena_topics")) return [[], []];
+            if (sql.includes("FROM arena_debates d JOIN arena_topics")) return [[], []];
+            if (sql.includes("GROUP BY d.student_id")) return [[], []];
+            if (sql.includes("FROM arena_showcases")) return [[], []];
+            throw new Error(`Unexpected home SQL: ${sql.slice(0, 100)}`);
+        }
+    };
+    const app = express(); app.use(express.json());
+    const authenticateToken = (req, _res, next) => { req.auth = { userId: Number(req.headers["x-test-user"] || 41), role: "student" }; next(); };
+    const requireRole = (...roles) => (req, res, next) => roles.includes(req.auth.role) ? next() : res.sendStatus(403);
+    registerArenaRoutes({ app, db, authenticateToken, requireRole, generateOpponent: async () => "Counterpoint.", evaluateDebate: async () => ({ criteria: {} }) });
+    await withServer(app, async baseUrl => {
+        for (const userId of [41, 88]) {
+            const response = await fetch(`${baseUrl}/api/arena/home`, { headers: { "x-test-user": String(userId) } });
+            const data = await response.json();
+            assert.equal(response.status, 200);
+            assert.equal(data.stats.points, 0);
+            assert.match(response.headers.get("cache-control"), /no-store/);
+        }
+        assert.deepEqual(scopedUserIds, [41, 41, 88, 88]);
+    });
+});
