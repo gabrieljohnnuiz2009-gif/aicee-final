@@ -996,6 +996,12 @@ function createSidebar(role) {
                 <span class="font-medium">Dashboard</span>
             </a>
 
+            <div class="px-5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-[.18em] text-slate-400">AIcee Arena</div>
+            <a onclick="navigateTo('arena')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
+                <i class="fa-solid fa-bolt w-5 text-indigo-500"></i>
+                <span class="font-medium">Arena & Debates</span>
+            </a>
+
             <a onclick="openAIAssistant()" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-robot w-5"></i>
                 <span class="font-medium">AIcee Study Assistant</span>
@@ -1040,6 +1046,10 @@ function createSidebar(role) {
             <a onclick="navigateTo('admin-roster')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-id-card-clip w-5"></i>
                 <span class="font-medium">Student Roster</span>
+            </a>
+            <a onclick="navigateTo('admin-arena')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
+                <i class="fa-solid fa-bolt w-5 text-indigo-500"></i>
+                <span class="font-medium">Arena Management</span>
             </a>
             <a onclick="navigateTo('admin-sections')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-school w-5"></i>
@@ -1102,6 +1112,7 @@ function switchRole(role) {
         if (dashboard) {
             dashboard.classList.remove("hidden");
         }
+        loadArenaHome();
     } else if (normalizedRole === "teacher") {
         const dashboard = document.getElementById("teacher-dashboard");
 
@@ -1191,6 +1202,8 @@ function hideAllDashboards() {
         'admin-roster-view',
         'admin-sections-view',
         'admin-data-sources-view',
+        'arena-view',
+        'arena-admin-view',
     ];
 
     views.forEach(id => {
@@ -1564,6 +1577,7 @@ async function populateTeacherContent() {
         console.error("Teacher dashboard error:",error);
         [totalStudents,diagnosticCompleted,aiProfilesReady].filter(Boolean).forEach(el=>el.textContent="—");
     }
+    loadTeacherArenaSummary();
 }
 
 
@@ -3643,6 +3657,8 @@ async function navigateTo(page) {
             "admin-roster": "Student Roster",
             "admin-sections": "Sections",
             "admin-data-sources": "Data Sources",
+            arena: "AIcee Arena",
+            "admin-arena": "Arena Management",
             profile: currentRole === "student" ? "My Learning Profile" : (currentRole === "admin" ? "My Admin Profile" : "Profile"),
             settings: "Settings"
         };
@@ -3653,6 +3669,28 @@ async function navigateTo(page) {
 
     setActiveSidebarPage(page);
     hideAllDashboards();
+
+    if (page === "arena") {
+        if (currentRole !== "student") return;
+        const view = document.getElementById("arena-view");
+        if (view) {
+            view.classList.remove("hidden");
+            animatePage(view);
+        }
+        await loadArenaHome();
+        return;
+    }
+
+    if (page === "admin-arena") {
+        if (currentRole !== "admin") return;
+        const view = document.getElementById("arena-admin-view");
+        if (view) {
+            view.classList.remove("hidden");
+            animatePage(view);
+        }
+        await loadArenaAdmin();
+        return;
+    }
 
     if (page === "admin-accounts") {
         if (currentRole !== "admin") return;
@@ -3920,6 +3958,8 @@ async function navigateTo(page) {
                 studentDashboard
             );
         }
+
+        await loadArenaHome();
 
     } else if (currentRole === "teacher") {
 
@@ -7838,6 +7878,334 @@ async function loadDashboard() {
 
     }
 
+}
+
+/* =========================================
+   AIcee Arena — separate debate experience
+========================================= */
+let arenaTopics = [];
+let activeArenaDebateId = null;
+let activeArenaData = null;
+
+function arenaEscape(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[char]));
+}
+
+async function arenaRequest(url, options = {}) {
+    const response = await fetch(url, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.success === false) throw new Error(data.message || "Arena request failed.");
+    return data;
+}
+
+async function loadArenaHome() {
+    if (currentRole !== "student" || !currentUser.id) return;
+    try {
+        const data = await arenaRequest("/api/arena/home");
+        arenaTopics = Array.isArray(data.topics) ? data.topics : [];
+        const stats = data.stats || {};
+        const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+        setText("arena-stat-points", Number(stats.points || 0).toLocaleString());
+        setText("arena-stat-tier", stats.tier?.name || "Novice");
+        setText("arena-stat-debates", Number(stats.debates || 0).toLocaleString());
+        setText("arena-stat-wins", Number(stats.completed || 0).toLocaleString());
+        setText("arena-stat-streak", `${Number(stats.streak || 0)} day${Number(stats.streak || 0) === 1 ? "" : "s"}`);
+        setText("arena-dashboard-points", `${Number(stats.points || 0).toLocaleString()} pts`);
+        setText("arena-dashboard-tier", `${stats.tier?.name || "Novice"} · Your ideas belong here`);
+        renderArenaTopics(data.topics || [], data.daily_challenge);
+        renderArenaLeaderboard(data.leaderboard || []);
+        renderArenaRecent(data.recent || []);
+        renderArenaFeed(data.community || []);
+    } catch (error) {
+        console.error("Load AIcee Arena:", error);
+        const cards = document.getElementById("arena-topic-cards");
+        if (cards) cards.innerHTML = `<p class="text-sm text-amber-700">Arena is not ready yet. The administrator may need to apply its additive database migration first.</p>`;
+        const feed = document.getElementById("arena-community-feed");
+        if (feed) feed.textContent = "Arena community data is temporarily unavailable.";
+    }
+}
+
+function renderArenaTopics(topics, dailyChallenge) {
+    const select = document.getElementById("arena-topic-select");
+    const cards = document.getElementById("arena-topic-cards");
+    const dailyBadge = document.getElementById("arena-daily-badge");
+    const mode = document.getElementById("arena-mode-select");
+    const daily = dailyChallenge || topics.find(topic => topic.is_daily) || null;
+    if (select) {
+        select.innerHTML = topics.length
+            ? topics.map(topic => `<option value="${Number(topic.id)}" ${daily && Number(daily.id) === Number(topic.id) ? "selected" : ""}>${arenaEscape(topic.title)} · ${arenaEscape(topic.category)}${topic.is_daily ? " · Daily" : ""}</option>`).join("")
+            : `<option value="">No active debate topics</option>`;
+    }
+    if (dailyBadge) dailyBadge.classList.toggle("hidden", !daily);
+    if (mode) {
+        const dailyOption = mode.querySelector('option[value="daily"]');
+        if (dailyOption) dailyOption.disabled = !daily;
+        if (daily) mode.value = "daily";
+        else if (mode.value === "daily") mode.value = "standard";
+    }
+    if (cards) {
+        cards.innerHTML = topics.length ? topics.slice(0, 6).map(topic => `
+            <button type="button" class="arena-topic-card ${topic.is_daily ? "is-daily" : ""}" onclick="chooseArenaTopic(${Number(topic.id)}, ${topic.is_daily ? "true" : "false"})">
+                <span>${arenaEscape(topic.category)}${topic.is_daily ? " · DAILY" : ""}</span><strong>${arenaEscape(topic.title)}</strong><i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </button>`).join("") : `<p class="text-sm text-gray-500">No active topics have been added yet.</p>`;
+    }
+}
+
+function chooseArenaTopic(topicId, isDaily = false) {
+    const select = document.getElementById("arena-topic-select");
+    const mode = document.getElementById("arena-mode-select");
+    if (select) select.value = String(topicId);
+    if (mode) mode.value = isDaily ? "daily" : "standard";
+    document.getElementById("arena-start-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function renderArenaLeaderboard(rows) {
+    const el = document.getElementById("arena-leaderboard");
+    if (!el) return;
+    el.innerHTML = rows.length ? rows.map(row => `
+        <div class="arena-rank-row ${row.is_you ? "is-you" : ""}"><span class="arena-rank-number">${Number(row.rank)}</span><span class="arena-rank-name">${arenaEscape(row.name)}<small>${arenaEscape(row.tier)}</small></span><strong>${Number(row.points).toLocaleString()} pts</strong></div>`).join("")
+        : `<p class="text-sm text-gray-500">No completed Arena debates yet. Be the first to earn points.</p>`;
+}
+
+function renderArenaRecent(rows) {
+    const el = document.getElementById("arena-recent-list");
+    if (!el) return;
+    el.innerHTML = rows.length ? rows.map(row => `
+        <button type="button" onclick="openArenaDebate(${Number(row.id)})" class="arena-recent-row"><span><strong>${arenaEscape(row.topic)}</strong><small>${arenaEscape(row.mode)} · ${arenaEscape(row.status)} · ${new Date(row.created_at).toLocaleDateString()}</small></span><span>${row.status === "completed" ? `${Number(row.score_total)} / 100` : "Continue"} <i class="fa-solid fa-chevron-right"></i></span></button>`).join("")
+        : `<p class="text-sm text-gray-500">No debates yet. Start with a beginner topic.</p>`;
+}
+
+function renderArenaFeed(posts) {
+    const renderInto = el => {
+        if (!el) return;
+        el.innerHTML = posts.length ? posts.map(post => `
+            <article class="arena-feed-card"><div class="flex justify-between gap-3"><div><span class="arena-feed-name">${arenaEscape(post.display_name || "Arena student")}</span><span class="arena-feed-meta"> shared a debate · ${new Date(post.created_at).toLocaleDateString()}</span></div><span class="arena-score-pill">${Number(post.score_total)} / 100</span></div><h4>${arenaEscape(post.topic)}</h4><p>${arenaEscape(post.selected_highlight || "Practiced thoughtful disagreement and completed an Arena debate.")}</p><div class="flex items-center justify-between gap-3 mt-4"><span class="arena-feed-meta">${arenaEscape(post.student_position)} · ${Number(post.points_awarded)} points</span><div class="flex gap-2"><button type="button" class="arena-quiet-button" onclick="reactToArenaPost(${Number(post.id)})"><i class="fa-regular fa-heart"></i> ${Number(post.reactions || 0)}</button><button type="button" class="arena-quiet-button" onclick="reportArenaPost(${Number(post.id)})" aria-label="Report showcase"><i class="fa-regular fa-flag"></i></button></div></div></article>`).join("")
+            : `<p class="text-sm text-gray-500">No student achievements have been approved for sharing yet.</p>`;
+    };
+    renderInto(document.getElementById("arena-community-feed"));
+}
+
+async function loadArenaCommunity() {
+    try {
+        const data = await arenaRequest("/api/arena/community");
+        renderArenaFeed(data.posts || []);
+    } catch (error) { showMessagePopup("Community unavailable", error.message, "error"); }
+}
+
+async function startArenaDebate(event) {
+    event.preventDefault();
+    const status = document.getElementById("arena-start-status");
+    const button = document.getElementById("arena-start-button");
+    const topicId = Number(document.getElementById("arena-topic-select")?.value);
+    const mode = document.getElementById("arena-mode-select")?.value;
+    const difficulty = document.getElementById("arena-difficulty-select")?.value;
+    const position = document.querySelector('input[name="arena-position"]:checked')?.value;
+    if (status) status.textContent = "Setting up your debate…";
+    if (button) button.disabled = true;
+    try {
+        const data = await arenaRequest("/api/arena/debates", { method: "POST", body: JSON.stringify({ topic_id: topicId, mode, difficulty, position }) });
+        activeArenaDebateId = data.debate_id;
+        await openArenaDebate(activeArenaDebateId);
+        document.getElementById("arena-debate-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+        if (status) status.textContent = error.message;
+    } finally { if (button) button.disabled = false; }
+}
+
+async function openArenaDebate(debateId) {
+    const panel = document.getElementById("arena-debate-panel");
+    try {
+        const data = await arenaRequest(`/api/arena/debates/${Number(debateId)}`);
+        activeArenaDebateId = Number(debateId);
+        activeArenaData = data;
+        if (!panel) return;
+        panel.classList.remove("hidden");
+        const debate = data.debate;
+        document.getElementById("arena-debate-title").textContent = debate.topic;
+        document.getElementById("arena-debate-context").textContent = debate.prompt;
+        document.getElementById("arena-debate-position").textContent = `You are ${debate.student_position}`;
+        const completedStudentTurns = data.turns.filter(turn => turn.speaker === "student").length;
+        const phases = ["Opening argument", "Rebuttal", "Final argument"];
+        const phaseLabel = document.getElementById("arena-debate-phase");
+        if (phaseLabel) phaseLabel.textContent = debate.status === "completed" ? "DEBATE COMPLETE · EVALUATION READY" : `ROUND ${Math.min(completedStudentTurns + 1, 3)} · ${(phases[completedStudentTurns] || "Evaluation").toUpperCase()}`;
+        const transcript = document.getElementById("arena-transcript");
+        if (transcript) transcript.innerHTML = data.turns.map(turn => `<article class="arena-message ${turn.speaker === "student" ? "is-student" : "is-aicee"}"><span>${turn.speaker === "student" ? "YOU" : "AIcee"} · ${arenaEscape(turn.phase)}</span><p>${arenaEscape(turn.content)}</p></article>`).join("") || `<p class="arena-empty-transcript">Your debate will appear here. Start with your main claim and a reason.</p>`;
+        const form = document.getElementById("arena-turn-form");
+        const evaluation = document.getElementById("arena-evaluation");
+        if (debate.status === "completed") {
+            form?.classList.add("hidden");
+            renderArenaEvaluation(debate.evaluation, Number(debate.points_awarded));
+        } else if (completedStudentTurns >= 3) {
+            form?.classList.add("hidden");
+            if (evaluation) {
+                evaluation.classList.remove("hidden");
+                evaluation.innerHTML = `<div class="arena-finish-card"><p>Your three rounds are saved. Ready for your feedback?</p><button type="button" class="aicee-primary-button" onclick="finishArenaDebate()"><i class="fa-solid fa-wand-magic-sparkles"></i> Evaluate my debate</button></div>`;
+            }
+        } else {
+            form?.classList.remove("hidden");
+            if (evaluation) { evaluation.classList.add("hidden"); evaluation.innerHTML = ""; }
+            const label = document.getElementById("arena-turn-label");
+            const input = document.getElementById("arena-turn-input");
+            if (label) label.textContent = `Your ${phases[completedStudentTurns] || "argument"}`;
+            if (input) { input.value = ""; input.placeholder = completedStudentTurns === 0 ? "Share your main claim, then explain why you think it is true…" : completedStudentTurns === 1 ? "Respond to AIcee’s counterargument. Add evidence or a useful example…" : "Make one final point that best supports your position…"; }
+        }
+    } catch (error) { showMessagePopup("Could not open debate", error.message, "error"); }
+}
+
+async function submitArenaTurn(event) {
+    event.preventDefault();
+    if (!activeArenaDebateId) return;
+    const button = document.getElementById("arena-turn-button");
+    const status = document.getElementById("arena-turn-status");
+    const content = document.getElementById("arena-turn-input")?.value || "";
+    if (button) button.disabled = true;
+    if (status) status.textContent = "AIcee is considering your argument…";
+    try {
+        await arenaRequest(`/api/arena/debates/${activeArenaDebateId}/turns`, { method: "POST", body: JSON.stringify({ content }) });
+        await openArenaDebate(activeArenaDebateId);
+    } catch (error) { if (status) status.textContent = error.message; }
+    finally { if (button) button.disabled = false; }
+}
+
+async function finishArenaDebate() {
+    const evaluationEl = document.getElementById("arena-evaluation");
+    if (evaluationEl) { evaluationEl.classList.remove("hidden"); evaluationEl.innerHTML = `<p class="text-sm text-gray-500">AIcee is reviewing your reasoning…</p>`; }
+    try {
+        const data = await arenaRequest(`/api/arena/debates/${activeArenaDebateId}/finish`, { method: "POST", body: "{}" });
+        renderArenaEvaluation(data.evaluation, Number(data.points));
+        await loadArenaHome();
+    } catch (error) {
+        if (evaluationEl) evaluationEl.innerHTML = `<div class="arena-error-card"><p>${arenaEscape(error.message)}</p><button class="arena-quiet-button mt-3" onclick="finishArenaDebate()">Try evaluation again</button></div>`;
+    }
+}
+
+function renderArenaEvaluation(evaluation, points) {
+    const el = document.getElementById("arena-evaluation");
+    if (!el || !evaluation) return;
+    const labels = { clarity: ["Argument clarity", 25], evidence: ["Evidence & support", 25], reasoning: ["Logical reasoning", 25], rebuttal: ["Rebuttal quality", 15], respect: ["Respectful communication", 10] };
+    const strengths = Array.isArray(evaluation.strengths) ? evaluation.strengths : [];
+    const improvements = Array.isArray(evaluation.improvements) ? evaluation.improvements : [];
+    el.classList.remove("hidden");
+    el.innerHTML = `<section class="arena-evaluation-card"><div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"><div><p class="aicee-kicker">Your debate reflection</p><h3 class="text-3xl font-black mt-1">${Number(evaluation.score) || 0}<span>/100</span></h3></div><div class="arena-points-earned"><i class="fa-solid fa-star"></i> +${Number(points) || 0} Arena points</div></div><p class="mt-4 text-sm text-slate-600">${arenaEscape(evaluation.summary || "You completed a debate and practiced supporting your position.")}</p><div class="arena-rubric mt-5">${Object.entries(labels).map(([key, [label, max]]) => { const score = Number(evaluation.criteria?.[key]) || 0; return `<div class="arena-rubric-row"><div><span>${label}</span><strong>${score} / ${max}</strong></div><div class="arena-rubric-track"><span style="width:${Math.min(100, score / max * 100)}%"></span></div></div>`; }).join("")}</div><div class="grid sm:grid-cols-2 gap-4 mt-5"><div><h4 class="font-bold text-sm">What worked</h4><ul class="arena-feedback-list">${strengths.length ? strengths.map(item => `<li>${arenaEscape(item)}</li>`).join("") : "<li>You completed all rounds and stayed engaged.</li>"}</ul></div><div><h4 class="font-bold text-sm">Try next time</h4><ul class="arena-feedback-list">${improvements.length ? improvements.map(item => `<li>${arenaEscape(item)}</li>`).join("") : "<li>Keep adding evidence and clear examples.</li>"}</ul></div></div><div class="arena-share-box mt-5"><label class="arena-label" for="arena-highlight-input">Share a selected highlight? (optional)</label><input id="arena-highlight-input" maxlength="500" class="aicee-input-shell w-full px-4" placeholder="Write a short line you choose to share — never your full private chat"><button type="button" class="arena-quiet-button mt-3" onclick="shareArenaDebate()"><i class="fa-solid fa-share-nodes"></i> Submit for community review</button></div></section>`;
+}
+
+async function shareArenaDebate() {
+    const highlight = document.getElementById("arena-highlight-input")?.value || "";
+    try {
+        const data = await arenaRequest(`/api/arena/debates/${activeArenaDebateId}/showcase`, { method: "POST", body: JSON.stringify({ highlight }) });
+        showMessagePopup("Sent for review", data.message, "success");
+    } catch (error) { showMessagePopup("Could not share", error.message, "error"); }
+}
+
+async function reactToArenaPost(postId) {
+    try { await arenaRequest(`/api/arena/community/${Number(postId)}/react`, { method: "POST", body: "{}" }); await loadArenaCommunity(); }
+    catch (error) { showMessagePopup("Could not react", error.message, "error"); }
+}
+
+async function reportArenaPost(postId) {
+    const reason = window.prompt("Report reason: bullying, personal_information, harmful_content, or other", "other");
+    if (!reason) return;
+    const allowed = ["bullying", "personal_information", "harmful_content", "other"];
+    const normalized = reason.trim().toLowerCase().replace(/\s+/g, "_");
+    if (!allowed.includes(normalized)) return showMessagePopup("Choose a listed reason", "Use bullying, personal_information, harmful_content, or other.", "warning");
+    try { const data = await arenaRequest(`/api/arena/community/${Number(postId)}/report`, { method: "POST", body: JSON.stringify({ reason: normalized }) }); showMessagePopup("Report submitted", data.message, "success"); }
+    catch (error) { showMessagePopup("Could not report", error.message, "error"); }
+}
+
+async function loadArenaAdmin() {
+    if (currentRole !== "admin") return;
+    try {
+        const [overview, topics, moderation] = await Promise.all([
+            arenaRequest("/api/arena/admin/overview"), arenaRequest("/api/arena/admin/topics"), arenaRequest("/api/arena/admin/moderation")
+        ]);
+        const stats = overview.stats || {};
+        const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = Number(value || 0).toLocaleString(); };
+        set("arena-admin-debates", stats.debates); set("arena-admin-students", stats.students); set("arena-admin-points", stats.points); set("arena-admin-queue", Number(stats.pending_showcases) + Number(stats.open_reports));
+        renderArenaAdminTopics(topics.topics || []);
+        renderArenaModeration(moderation);
+    } catch (error) {
+        console.error("Arena admin load:", error);
+        const list = document.getElementById("arena-admin-topics");
+        if (list) list.innerHTML = `<p class="text-amber-700">Arena admin data could not load. Confirm migration 002 is installed.</p>`;
+    }
+}
+
+function renderArenaAdminTopics(topics) {
+    const el = document.getElementById("arena-admin-topics"); if (!el) return;
+    if (!topics.length) { el.innerHTML = `<p class="text-sm text-gray-500">No debate topics yet.</p>`; return; }
+    el.innerHTML = topics.map(topic => `<article class="arena-admin-topic"><div><strong>${arenaEscape(topic.title)}</strong><p>${arenaEscape(topic.category)} · ${topic.is_active ? "Active" : "Paused"}${topic.challenge_date ? ` · Daily: ${arenaEscape(String(topic.challenge_date).slice(0, 10))}` : ""}</p></div><div class="flex gap-2 flex-wrap"><button class="arena-quiet-button" onclick="setArenaDaily(${Number(topic.id)})">Set as today</button><button class="arena-quiet-button" onclick="toggleArenaTopic(${Number(topic.id)}, ${topic.is_active ? "false" : "true"})">${topic.is_active ? "Pause" : "Activate"}</button></div></article>`).join("");
+}
+
+async function createArenaAdminTopic(event) {
+    event.preventDefault();
+    const status = document.getElementById("arena-admin-topic-status");
+    try {
+        await arenaRequest("/api/arena/admin/topics", { method: "POST", body: JSON.stringify({ title: document.getElementById("arena-admin-topic-title").value, category: document.getElementById("arena-admin-topic-category").value, prompt: document.getElementById("arena-admin-topic-prompt").value }) });
+        document.getElementById("arena-admin-topic-form")?.reset();
+        if (status) status.textContent = "Topic added.";
+        await loadArenaAdmin();
+    } catch (error) { if (status) status.textContent = error.message; }
+}
+
+async function setArenaDaily(topicId) {
+    const date = new Date().toISOString().slice(0, 10);
+    try { await arenaRequest(`/api/arena/admin/topics/${Number(topicId)}`, { method: "PATCH", body: JSON.stringify({ challenge_date: date }) }); await loadArenaAdmin(); }
+    catch (error) { showMessagePopup("Could not set challenge", error.message, "error"); }
+}
+
+async function toggleArenaTopic(topicId, isActive) {
+    try { await arenaRequest(`/api/arena/admin/topics/${Number(topicId)}`, { method: "PATCH", body: JSON.stringify({ is_active: isActive }) }); await loadArenaAdmin(); }
+    catch (error) { showMessagePopup("Could not update topic", error.message, "error"); }
+}
+
+function renderArenaModeration(data) {
+    const el = document.getElementById("arena-admin-moderation"); if (!el) return;
+    const showcases = data.showcases || [];
+    const reports = data.reports || [];
+    const rows = [
+        ...showcases.map(item => `<article class="arena-admin-topic"><div><strong>Showcase · ${arenaEscape(item.topic)}</strong><p>${arenaEscape(item.student_name)} · ${Number(item.score_total)}/100${item.selected_highlight ? ` · “${arenaEscape(item.selected_highlight)}”` : ""}</p></div><div class="flex gap-2"><button class="arena-quiet-button" onclick="moderateArenaShowcase(${Number(item.id)}, 'visible')">Approve</button><button class="arena-quiet-button" onclick="moderateArenaShowcase(${Number(item.id)}, 'rejected')">Reject</button></div></article>`),
+        ...reports.map(item => `<article class="arena-admin-topic"><div><strong>Report · ${arenaEscape(item.reason)} · ${arenaEscape(item.topic)}</strong><p>${arenaEscape(item.student_name)} · ${arenaEscape(item.details || item.selected_highlight || "No extra details")}</p></div><div class="flex gap-2"><button class="arena-quiet-button" onclick="reviewArenaReport(${Number(item.id)}, 'reviewed')">Hide & review</button><button class="arena-quiet-button" onclick="reviewArenaReport(${Number(item.id)}, 'dismissed')">Dismiss</button></div></article>`)
+    ];
+    el.innerHTML = rows.length ? rows.join("") : `<p class="text-sm text-gray-500">Nothing is waiting for moderation.</p>`;
+}
+
+async function moderateArenaShowcase(id, status) {
+    try { await arenaRequest(`/api/arena/admin/showcases/${Number(id)}`, { method: "PATCH", body: JSON.stringify({ status }) }); await loadArenaAdmin(); }
+    catch (error) { showMessagePopup("Moderation failed", error.message, "error"); }
+}
+
+async function reviewArenaReport(id, status) {
+    try { await arenaRequest(`/api/arena/admin/reports/${Number(id)}`, { method: "PATCH", body: JSON.stringify({ status }) }); await loadArenaAdmin(); }
+    catch (error) { showMessagePopup("Report review failed", error.message, "error"); }
+}
+
+async function loadTeacherArenaSummary() {
+    if (currentRole !== "teacher" || !currentUser.id) return;
+    const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+    try {
+        const data = await arenaRequest("/api/arena/teacher/overview");
+        const summary = data.summary || {};
+        set("teacher-arena-students", Number(summary.students || 0).toLocaleString());
+        set("teacher-arena-debates", Number(summary.debates || 0).toLocaleString());
+        set("teacher-arena-completed", Number(summary.completed || 0).toLocaleString());
+        set("teacher-arena-average", summary.average_score == null ? "—" : `${Number(summary.average_score)} / 100`);
+        const patterns = document.getElementById("teacher-arena-patterns");
+        if (patterns) {
+            const rows = data.topic_patterns || [];
+            patterns.innerHTML = rows.length ? `<p class="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">Most-used debate categories · completed activity only</p>${rows.map(row => `<div class="arena-admin-topic"><div><strong>${arenaEscape(row.category)}</strong><p>${Number(row.debates)} completed debate${Number(row.debates) === 1 ? "" : "s"}</p></div><span class="arena-score-pill">Average ${row.average_score == null ? "—" : `${Number(row.average_score)} / 100`}</span></div>`).join("")}`
+                : `<p class="text-sm text-gray-500">No completed Arena debates in your assigned sections yet. This panel will show actual topic patterns after students participate.</p>`;
+        }
+    } catch (error) {
+        console.error("Teacher Arena summary:", error);
+        set("teacher-arena-students", "—"); set("teacher-arena-debates", "—"); set("teacher-arena-completed", "—"); set("teacher-arena-average", "—");
+        const patterns = document.getElementById("teacher-arena-patterns");
+        if (patterns) patterns.textContent = "Arena activity could not load.";
+    }
 }
 
 

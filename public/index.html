@@ -922,13 +922,80 @@
     </section>
 
 </div>
+                    <section class="arena-dashboard-spotlight">
+                        <div class="arena-dashboard-copy"><span class="arena-eyebrow"><i class="fa-solid fa-bolt"></i> AIcee ARENA</span><h3>Bring your ideas to the table.</h3><p>Debate a topic with AIcee, practice supporting your claims, and build points through thoughtful participation.</p><div class="arena-dashboard-rank"><strong id="arena-dashboard-points">—</strong><span id="arena-dashboard-tier">Loading your Arena rank…</span></div></div>
+                        <button type="button" onclick="navigateTo('arena')" class="arena-dashboard-cta">Explore Arena <i class="fa-solid fa-arrow-right"></i></button>
+                    </section>
                     <!-- WHAT AICEE IS -->
                     <section class="aicee-panel p-5 sm:p-7 hidden">
                         <!-- Intentionally hidden as duplicate of above block for cleanliness -->
                     </section>
                 </div>
 
-                <!-- TEACHER DASHBOARD -->
+<!-- AIcee ARENA -->
+<section id="arena-view" class="hidden space-y-6 sm:space-y-8 w-full max-w-full arena-shell">
+    <section class="arena-hero aicee-panel overflow-hidden p-6 sm:p-9">
+        <div class="relative z-10 grid xl:grid-cols-[1.25fr_.75fr] gap-7 items-center">
+            <div>
+                <div class="arena-eyebrow"><i class="fa-solid fa-bolt"></i> AIcee ARENA</div>
+                <h2 class="text-3xl sm:text-5xl font-black tracking-tight mt-3">Challenge Ideas.<br><span>Sharpen Your Mind.</span></h2>
+                <p class="mt-4 max-w-2xl text-sm sm:text-base text-slate-300">Practice building clear arguments, testing evidence, and disagreeing with respect. Every debate is a chance to improve.</p>
+                <button type="button" onclick="document.getElementById('arena-start-card')?.scrollIntoView({behavior:'smooth',block:'center'})" class="aicee-primary-button mt-6"><i class="fa-solid fa-trophy"></i> Enter the Arena</button>
+            </div>
+            <div class="arena-orbit-card" aria-hidden="true"><span class="arena-orbit arena-orbit-one"></span><span class="arena-orbit arena-orbit-two"></span><span class="arena-orbit-core"><i class="fa-solid fa-comments"></i></span><span class="arena-orbit-dot"></span></div>
+        </div>
+    </section>
+
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4" aria-live="polite">
+        <article class="arena-stat-card"><span class="arena-stat-icon"><i class="fa-solid fa-star"></i></span><p>Arena Points</p><strong id="arena-stat-points">—</strong><small id="arena-stat-tier">Loading rank</small></article>
+        <article class="arena-stat-card"><span class="arena-stat-icon"><i class="fa-solid fa-comments"></i></span><p>Debates joined</p><strong id="arena-stat-debates">—</strong><small>Practice makes your reasoning stronger</small></article>
+        <article class="arena-stat-card"><span class="arena-stat-icon"><i class="fa-solid fa-medal"></i></span><p>Debates completed</p><strong id="arena-stat-wins">—</strong><small>Progress is about learning, not just winning</small></article>
+        <article class="arena-stat-card"><span class="arena-stat-icon"><i class="fa-solid fa-fire"></i></span><p>Current streak</p><strong id="arena-stat-streak">—</strong><small>Days with a completed debate</small></article>
+    </div>
+
+    <section id="arena-start-card" class="arena-section-card">
+        <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-5">
+            <div><p class="aicee-kicker">Choose a challenge</p><h3 class="text-xl sm:text-2xl font-bold mt-1">Pick a topic. Take a side.</h3><p class="text-sm text-gray-500 mt-2">AIcee will defend the other position and push you to explain your thinking.</p></div>
+            <span id="arena-daily-badge" class="arena-daily-badge hidden"><i class="fa-solid fa-sun"></i> Today’s Challenge</span>
+        </div>
+        <div class="grid lg:grid-cols-[1fr_1.25fr] gap-5">
+            <form id="arena-start-form" class="space-y-4" onsubmit="startArenaDebate(event)">
+                <label class="arena-label" for="arena-topic-select">Debate topic</label><select id="arena-topic-select" class="aicee-input-shell px-4 w-full" required></select>
+                <div class="grid sm:grid-cols-2 gap-4"><div><label class="arena-label" for="arena-mode-select">Mode</label><select id="arena-mode-select" class="aicee-input-shell px-4 w-full"><option value="standard">Full Debate · 3 rounds</option><option value="quick">Quick Debate · 3 short rounds</option><option value="daily">Daily Challenge</option></select></div><div><label class="arena-label" for="arena-difficulty-select">Difficulty</label><select id="arena-difficulty-select" class="aicee-input-shell px-4 w-full"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div></div>
+                <div><span class="arena-label">Your position</span><div class="grid grid-cols-2 gap-3"><label class="arena-position-option"><input type="radio" name="arena-position" value="affirmative" checked><span><i class="fa-solid fa-plus"></i> Affirmative</span></label><label class="arena-position-option"><input type="radio" name="arena-position" value="negative"><span><i class="fa-solid fa-minus"></i> Negative</span></label></div></div>
+                <p id="arena-start-status" class="text-sm min-h-5" role="status"></p>
+                <button id="arena-start-button" type="submit" class="aicee-primary-button w-full justify-center"><i class="fa-solid fa-play"></i> Start debate</button>
+            </form>
+            <div><h4 class="text-sm font-bold mb-3">Featured topics</h4><div id="arena-topic-cards" class="arena-topic-grid"><p class="text-sm text-gray-500">Loading real topics…</p></div></div>
+        </div>
+    </section>
+
+    <section id="arena-debate-panel" class="arena-section-card hidden" aria-live="polite">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"><div><p class="aicee-kicker" id="arena-debate-phase">ROUND 1 · OPENING ARGUMENT</p><h3 class="text-xl sm:text-2xl font-bold mt-1" id="arena-debate-title">Your debate</h3><p class="text-sm text-gray-500 mt-2" id="arena-debate-context"></p></div><span class="arena-position-tag" id="arena-debate-position"></span></div>
+        <div id="arena-transcript" class="arena-transcript mt-5" aria-live="polite"></div>
+        <form id="arena-turn-form" class="mt-5 space-y-3" onsubmit="submitArenaTurn(event)"><label id="arena-turn-label" class="arena-label" for="arena-turn-input">Your opening argument</label><textarea id="arena-turn-input" class="aicee-input-shell w-full min-h-32 p-4" maxlength="2500" placeholder="Share one clear claim and explain why you think it is true…" required></textarea><div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><span id="arena-turn-status" class="text-sm text-gray-500" role="status">Use your own words and support your idea with a reason or example.</span><button id="arena-turn-button" type="submit" class="aicee-primary-button justify-center"><i class="fa-solid fa-paper-plane"></i> Submit argument</button></div></form>
+        <div id="arena-evaluation" class="hidden mt-6"></div>
+    </section>
+
+    <div class="grid xl:grid-cols-[1.1fr_.9fr] gap-5">
+        <section class="arena-section-card"><div class="flex items-center justify-between gap-3 mb-4"><div><p class="aicee-kicker">Learner community</p><h3 class="text-xl font-bold mt-1">Debate showcase</h3></div><button type="button" onclick="loadArenaCommunity()" class="arena-quiet-button" aria-label="Refresh community"><i class="fa-solid fa-rotate"></i></button></div><div id="arena-community-feed" class="space-y-3"><p class="text-sm text-gray-500">Loading shared achievements…</p></div></section>
+        <section class="arena-section-card"><div class="flex items-center justify-between gap-3 mb-4"><div><p class="aicee-kicker">Points earned through learning</p><h3 class="text-xl font-bold mt-1">Arena leaderboard</h3></div><i class="fa-solid fa-ranking-star text-amber-500 text-xl"></i></div><div id="arena-leaderboard" class="space-y-2"><p class="text-sm text-gray-500">Loading rankings…</p></div><p class="text-xs text-gray-500 mt-4">Names are shown as anonymous debater IDs. Scores reward completed reasoning—not debate wins.</p></section>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-5">
+        <section class="arena-section-card"><div class="flex items-center justify-between gap-3 mb-4"><div><p class="aicee-kicker">Your practice</p><h3 class="text-xl font-bold mt-1">Recent debates</h3></div><i class="fa-solid fa-clock-rotate-left text-indigo-500"></i></div><div id="arena-recent-list" class="space-y-2"><p class="text-sm text-gray-500">No debates yet. Start with a beginner topic.</p></div></section>
+        <section class="arena-section-card"><p class="aicee-kicker">Keep it thoughtful</p><h3 class="text-xl font-bold mt-1">Arena rules</h3><ul class="arena-rules-list mt-4"><li>Challenge the idea, never attack the person.</li><li>Explain your reasons; use evidence or examples when you can.</li><li>Respect different views and keep personal information private.</li><li>Points are awarded for meaningful participation and reasoning.</li><li>Sharing is always your choice; shared highlights are reviewed first.</li></ul></section>
+    </div>
+</section>
+
+<section id="arena-admin-view" class="hidden space-y-6 sm:space-y-8 w-full max-w-full">
+    <div class="arena-admin-hero"><div><p class="arena-eyebrow"><i class="fa-solid fa-shield-halved"></i> Platform management</p><h2 class="text-3xl font-black mt-3">Arena Control Room</h2><p class="text-sm text-slate-300 mt-2">Manage real debate topics, set the daily challenge, and review student-shared highlights.</p></div></div>
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3"><article class="arena-stat-card"><p>Debates</p><strong id="arena-admin-debates">—</strong><small>Total sessions</small></article><article class="arena-stat-card"><p>Participants</p><strong id="arena-admin-students">—</strong><small>Unique learners</small></article><article class="arena-stat-card"><p>Points awarded</p><strong id="arena-admin-points">—</strong><small>Completed debates</small></article><article class="arena-stat-card"><p>Needs review</p><strong id="arena-admin-queue">—</strong><small>Showcases + reports</small></article></div>
+    <section class="arena-section-card"><div><p class="aicee-kicker">Content management</p><h3 class="text-xl font-bold mt-1">Debate topics & daily challenge</h3><p class="text-sm text-gray-500 mt-2">A daily challenge can be assigned to one active topic per date.</p></div><form id="arena-admin-topic-form" class="grid lg:grid-cols-4 gap-3 mt-5" onsubmit="createArenaAdminTopic(event)"><input id="arena-admin-topic-title" class="aicee-input-shell px-4" required minlength="8" maxlength="220" placeholder="Topic title"><select id="arena-admin-topic-category" class="aicee-input-shell px-4"><option>Technology</option><option>Education</option><option>Science</option><option>Society</option><option>Environment</option><option>Ethics</option><option>History</option><option>Artificial Intelligence</option><option>Critical Thinking</option></select><input id="arena-admin-topic-prompt" class="aicee-input-shell px-4 lg:col-span-2" required minlength="20" maxlength="2000" placeholder="Balanced context for both positions"><button class="aicee-primary-button lg:col-span-4 justify-center" type="submit"><i class="fa-solid fa-plus"></i> Add topic</button><p id="arena-admin-topic-status" class="lg:col-span-4 text-sm" role="status"></p></form><div id="arena-admin-topics" class="mt-5 space-y-3"><p class="text-sm text-gray-500">Loading topics…</p></div></section>
+    <section class="arena-section-card"><p class="aicee-kicker">Student safety</p><h3 class="text-xl font-bold mt-1">Showcase moderation</h3><p class="text-sm text-gray-500 mt-2">Shared debate highlights stay private until a moderator approves them.</p><div id="arena-admin-moderation" class="mt-5 space-y-3"><p class="text-sm text-gray-500">Loading review queue…</p></div></section>
+</section>
+
+<!-- TEACHER DASHBOARD -->
 <div id="teacher-dashboard" class="hidden space-y-6 sm:space-y-8 w-full max-w-full">
     <section class="aicee-panel p-5 sm:p-8 overflow-hidden relative w-full">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
@@ -942,6 +1009,11 @@
         <div class="bg-white rounded-3xl p-5 sm:p-6 border border-gray-100"><div class="text-sm text-gray-500">AI Profiles Ready</div><div id="teacher-ai-profiles-ready" class="text-4xl sm:text-5xl font-semibold mt-3 text-violet-600">0</div><div class="text-xs text-gray-400 mt-2">Ready for personalized AIcee guidance</div></div>
         <div id="teacher-needs-support" class="hidden">0</div>
     </div>
+    <section class="arena-section-card teacher-arena-summary">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"><div><p class="aicee-kicker">Critical thinking activity</p><h3 class="text-xl font-bold mt-1">Arena activity in your sections</h3><p class="text-sm text-gray-500 mt-2">A class-level snapshot based only on completed student debates.</p></div><button class="arena-quiet-button" type="button" onclick="loadTeacherArenaSummary()"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+        <div class="grid sm:grid-cols-4 gap-3 mt-5"><div class="arena-teacher-metric"><span>Students</span><strong id="teacher-arena-students">—</strong></div><div class="arena-teacher-metric"><span>Debates</span><strong id="teacher-arena-debates">—</strong></div><div class="arena-teacher-metric"><span>Completed</span><strong id="teacher-arena-completed">—</strong></div><div class="arena-teacher-metric"><span>Average rubric score</span><strong id="teacher-arena-average">—</strong></div></div>
+        <div id="teacher-arena-patterns" class="mt-4 space-y-2"><p class="text-sm text-gray-500">Loading section activity…</p></div>
+    </section>
     <section class="aicee-panel p-5 sm:p-7 w-full">
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 w-full">
             <div class="rounded-2xl bg-violet-50 border border-violet-100 p-5"><div class="text-violet-600 font-semibold"><i class="fa-solid fa-file-pdf mr-2"></i>Teacher Materials</div><p class="text-xs text-gray-500 mt-2 leading-relaxed">PDF learning materials can be assigned to sections and selected by students inside AIcee.</p></div>
