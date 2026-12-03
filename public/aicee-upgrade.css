@@ -2408,3 +2408,16 @@ button:not(:disabled):hover::after,
         margin-left: 0 !important;
     }
 }
+
+
+/* Temporarily hide Arena and Debates across all roles */
+a[href*="arena"],
+button[data-page*="arena"],
+[data-page="arena"],
+[id*="arena"],
+a[href*="debate"],
+button[data-page*="debate"],
+[data-page*="debate"],
+[id*="debate"] {
+  display: none !important;
+}
