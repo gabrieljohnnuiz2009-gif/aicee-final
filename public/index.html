@@ -352,10 +352,10 @@
                 </div>
                 
                 <div class="flex items-center gap-3 sm:gap-6">
-                    <button onclick="openAIAssistant()" class="flex items-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white px-4 sm:px-5 py-2 rounded-2xl text-sm font-medium hover:shadow-lg transition-all">
+                    <a href="/ai-assistant" onclick="openAIAssistant(event)" class="flex items-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white px-4 sm:px-5 py-2 rounded-2xl text-sm font-medium hover:shadow-lg transition-all">
                         <i class="fa-solid fa-sparkles"></i>
                         <span class="hidden sm:inline">AI Assistant</span>
-                    </button>
+                    </a>
                     
                     <div class="relative">
 
@@ -2257,12 +2257,12 @@
     </div>
     
    <!-- AIcee Chat Modal with History Sidebar (Mobile Responsive Fixed) -->
-<div id="ai-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4">
+<div id="ai-modal" class="hidden fixed inset-0 z-[90] flex items-stretch justify-stretch bg-gray-950">
     <!-- Ginamit ang flex-col sa mobile, at flex-row (md:flex-row) sa laptop -->
-    <div class="bg-gray-900 text-white w-full max-w-4xl h-[95vh] sm:h-[85vh] rounded-2xl sm:rounded-3xl flex flex-col md:flex-row overflow-hidden border border-gray-800 shadow-2xl">
+    <div class="aicee-assistant-workspace bg-gray-900 text-white w-full h-full flex flex-col md:flex-row overflow-hidden">
 
         <!-- 1. KALIWANG SIDEBAR: Sa mobile, nasa itaas ito at sakto lang ang height -->
-        <div class="w-full md:w-64 h-[25vh] md:h-full bg-gray-950 p-3 md:p-4 border-b md:border-b-0 md:border-r border-gray-800 flex flex-col justify-between shrink-0">
+        <aside class="aicee-assistant-sidebar w-full md:w-72 h-36 md:h-full bg-gray-950 p-3 md:p-5 border-b md:border-b-0 md:border-r border-gray-800 flex flex-col justify-between shrink-0">
             <div class="flex-1 flex flex-col min-h-0">
                 <!-- New Chat Button -->
                 <button type="button" onclick="startNewChat()" class="w-full py-2 px-4 mb-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors shrink-0">
@@ -2277,23 +2277,23 @@
                     <div class="text-xs text-gray-500 p-2 text-center">Loading history...</div>
                 </div>
             </div>
-        </div>
+        </aside>
 
         <!-- 2. KANANG MAIN CHAT AREA: Sa mobile, nasa ibaba ito at mas malaki ang space -->
-        <div class="flex-1 flex flex-col justify-between bg-gray-900 min-w-0 h-[70vh] md:h-full">
+        <main class="flex-1 flex flex-col justify-between bg-gray-900 min-w-0 h-[calc(100%-9rem)] md:h-full">
             <!-- Modal Header -->
             <div class="p-3 md:p-4 border-b border-gray-800 flex items-center justify-between shrink-0">
                 <div>
-                    <h3 class="font-bold text-sm md:text-base text-gray-100">AIcee Study Assistant</h3>
-                    <p class="text-[10px] md:text-xs text-gray-400">Personalized learning companion</p>
+                    <h3 id="ai-assistant-title" class="font-bold text-sm md:text-lg text-gray-100">AIcee Study Assistant</h3>
+                    <p id="ai-assistant-subtitle" class="text-[10px] md:text-sm text-gray-400">Personalized learning companion</p>
                     <p class="text-[10px] md:text-xs text-gray-400">AIcee can make mistakes. Check important info.</p>
                 </div>
                 <div class="flex items-center gap-2 md:gap-4">
                     <button type="button" onclick="clearAIChatHistory()" class="text-[11px] md:text-xs text-gray-400 hover:text-red-400 flex items-center gap-1 transition-colors">
                         <i class="fa-solid fa-trash-can"></i> <span class="hidden sm:inline">Clear chat</span>
                     </button>
-                    <button type="button" onclick="closeAIModal()" class="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-gray-800 transition-colors">
-                        <i class="fa-solid fa-xmark text-lg md:text-xl"></i>
+                    <button type="button" onclick="closeAIModal()" class="text-gray-300 hover:text-white px-3 py-2 rounded-xl hover:bg-gray-800 transition-colors" aria-label="Back to AICEE">
+                        <i class="fa-solid fa-arrow-left mr-1"></i><span class="hidden sm:inline">Back</span>
                     </button>
                 </div>
             </div>
@@ -2326,7 +2326,7 @@
                     <button type="button" onclick="replayLastAIceeSpeech()" class="hover:text-white"><i class="fa-solid fa-rotate-right"></i> Replay</button>
                 </div>
             </div>
-        </div>
+        </main>
 
     </div>
 </div>
