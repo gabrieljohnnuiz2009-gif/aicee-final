@@ -4290,6 +4290,52 @@ async function loadAIChatHistory(conversationId) {
 // AICEE CHAT & SIDEBAR HISTORY LOGIC
 // ==========================================
 
+function syncAIChatSidebarControls() {
+    const workspace = document.querySelector(".aicee-assistant-workspace");
+    if (!workspace) return;
+
+    const mobile = window.matchMedia("(max-width: 767px)").matches;
+    const isOpen = mobile
+        ? workspace.classList.contains("aicee-sidebar-open")
+        : !workspace.classList.contains("aicee-sidebar-collapsed");
+    const toggle = document.getElementById("ai-sidebar-toggle");
+    const scrim = document.getElementById("ai-sidebar-scrim");
+    const label = isOpen ? "Hide recent chats" : "Show recent chats";
+
+    if (toggle) {
+        toggle.setAttribute("aria-expanded", String(isOpen));
+        toggle.setAttribute("aria-label", label);
+        toggle.title = label;
+    }
+    if (scrim) scrim.classList.toggle("hidden", !mobile || !isOpen);
+}
+
+function setAIChatSidebarOpen(isOpen) {
+    const workspace = document.querySelector(".aicee-assistant-workspace");
+    if (!workspace) return;
+
+    const mobile = window.matchMedia("(max-width: 767px)").matches;
+    if (mobile) {
+        workspace.classList.toggle("aicee-sidebar-open", Boolean(isOpen));
+    } else {
+        workspace.classList.toggle("aicee-sidebar-collapsed", !isOpen);
+        workspace.classList.remove("aicee-sidebar-open");
+    }
+    syncAIChatSidebarControls();
+}
+
+function toggleAIChatSidebar(forceOpen) {
+    const workspace = document.querySelector(".aicee-assistant-workspace");
+    if (!workspace) return;
+    const mobile = window.matchMedia("(max-width: 767px)").matches;
+    const isOpen = mobile
+        ? workspace.classList.contains("aicee-sidebar-open")
+        : !workspace.classList.contains("aicee-sidebar-collapsed");
+    setAIChatSidebarOpen(typeof forceOpen === "boolean" ? forceOpen : !isOpen);
+}
+
+window.addEventListener("resize", syncAIChatSidebarControls);
+
 
 // 1. Kumuha at mag-display ng listahan ng past chats sa sidebar
 async function loadConversationsList() {
@@ -4335,6 +4381,7 @@ async function selectConversation(conversationId) {
     if (chatLog) chatLog.innerHTML = "";
     await loadAIChatHistory(conversationId);
     await loadConversationsList();
+    if (window.matchMedia("(max-width: 767px)").matches) setAIChatSidebarOpen(false);
 }
 
 // 3. Mag-start ng bagong chat session ("+ New chat" button)
@@ -4363,6 +4410,7 @@ async function startNewChat() {
 
     // 4. I-refresh ang sidebar para mawala ang highlight (blue background) sa mga lumang chat
     await loadConversationsList();
+    if (window.matchMedia("(max-width: 767px)").matches) setAIChatSidebarOpen(false);
 }
 // 4. I-load ang mga mensahe sa loob ng chat
 async function loadAIChatHistory(conversationId) {
@@ -4438,6 +4486,7 @@ async function openAIAssistant(eventOrFromRoute = false) {
     modal.classList.remove("hidden", "aicee-ai-modal-closing");
     void modal.offsetWidth;
     modal.classList.add("aicee-ai-modal-open");
+    if (window.matchMedia("(max-width: 767px)").matches) setAIChatSidebarOpen(false);
 
     const materialSelect = document.getElementById("ai-module-select");
     if (materialSelect) materialSelect.classList.toggle("hidden", currentRole !== "student");
