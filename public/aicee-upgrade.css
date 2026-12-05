@@ -2425,12 +2425,28 @@ button:not(:disabled):hover::after,
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+    position: relative;
 }
 
 #ai-modal .aicee-assistant-sidebar {
-    width: 280px;
+    width: 280px !important;
+    min-width: 0;
+    flex: 0 0 280px;
     height: 100% !important;
     max-height: none !important;
+    overflow: hidden;
+    transition: width .22s ease, flex-basis .22s ease, padding .22s ease, border-width .22s ease;
+}
+
+@media (min-width: 768px) {
+    #ai-modal .aicee-assistant-workspace.aicee-sidebar-collapsed .aicee-assistant-sidebar {
+        width: 0 !important;
+        min-width: 0 !important;
+        flex-basis: 0 !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        border-right-width: 0 !important;
+    }
 }
 
 #ai-modal main {
@@ -2455,17 +2471,40 @@ button:not(:disabled):hover::after,
 
 #ai-modal .aicee-chat-row-user .aicee-chat-bubble { max-width: min(82%, 760px) !important; }
 #ai-modal .aicee-chat-row-model .aicee-chat-bubble { max-width: min(92%, 900px) !important; }
+#ai-modal .aicee-assistant-sidebar-scrim { display: none; }
 
 @media (max-width: 767px) {
-    #ai-modal .aicee-assistant-workspace { flex-direction: column !important; }
+    #ai-modal .aicee-assistant-workspace { flex-direction: row !important; }
     #ai-modal .aicee-assistant-sidebar {
-        width: 100% !important;
-        height: 118px !important;
-        max-height: 118px !important;
-        padding: 10px 12px !important;
+        position: absolute !important;
+        inset: 0 auto 0 0;
+        width: min(86vw, 320px) !important;
+        height: 100% !important;
+        max-height: none !important;
+        padding: 14px !important;
+        border-right-width: 1px !important;
+        border-bottom-width: 0 !important;
+        flex: 0 0 min(86vw, 320px);
+        transform: translateX(-105%);
+        transition: transform .24s ease;
+        z-index: 40;
+        box-shadow: 18px 0 44px rgba(0, 0, 0, .28);
     }
+    #ai-modal .aicee-assistant-workspace.aicee-sidebar-open .aicee-assistant-sidebar { transform: translateX(0); }
     #ai-modal .aicee-assistant-sidebar > div { min-height: 0; }
-    #ai-modal main { height: calc(100% - 118px) !important; }
+    #ai-modal main { width: 100%; height: 100% !important; min-height: 0; }
+    #ai-modal .aicee-assistant-sidebar-scrim:not(.hidden) {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 30;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: rgba(3, 7, 18, .58);
+        cursor: pointer;
+    }
     #ai-chat-log { padding: 18px 14px !important; }
     #ai-modal .aicee-chat-row-user .aicee-chat-bubble,
     #ai-modal .aicee-chat-row-model .aicee-chat-bubble { max-width: 94% !important; }
