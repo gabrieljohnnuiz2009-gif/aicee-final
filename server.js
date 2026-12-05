@@ -1318,7 +1318,6 @@ app.post("/chat", authenticateToken, requireRole("student", "teacher", "admin"),
                         ...historyRows.map(row => ({ role: row.role, content: row.content })),
                         finalUserMessage
                     ],
-                    temperature: 0.7,
                     max_completion_tokens: 2000
                 });
 
