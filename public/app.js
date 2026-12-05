@@ -48,6 +48,7 @@ let authRedirectInProgress = false;
 function clearAiceeSession() {
     localStorage.removeItem("user");
     localStorage.removeItem(AICEE_TOKEN_KEY);
+    currentConversationId = null;
     if (typeof arenaOwnerId !== "undefined") arenaOwnerId = null;
     if (typeof activeArenaDebateId !== "undefined") activeArenaDebateId = null;
     if (typeof activeArenaData !== "undefined") activeArenaData = null;
@@ -1010,7 +1011,7 @@ function createSidebar(role) {
                 <span class="font-medium">Arena & Debates</span>
             </a>
 
-            <a onclick="openAIAssistant()" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
+            <a href="/ai-assistant" onclick="openAIAssistant(event)" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-robot w-5"></i>
                 <span class="font-medium">AIcee Study Assistant</span>
             </a>
@@ -1034,6 +1035,7 @@ function createSidebar(role) {
     if (teacherNav) {
         teacherNav.innerHTML = `
             <a onclick="navigateTo('dashboard')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100"><i class="fa-solid fa-house w-5"></i><span class="font-medium">Dashboard</span></a>
+            <a href="/ai-assistant" onclick="openAIAssistant(event)" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100"><i class="fa-solid fa-robot w-5"></i><span class="font-medium">AIcee Assistant</span></a>
             <a onclick="navigateTo('students')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100"><i class="fa-solid fa-users w-5"></i><span class="font-medium">Student Learning Profiles</span></a>
             <a onclick="navigateTo('modules')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100"><i class="fa-solid fa-book-open w-5"></i><span class="font-medium">Learning Materials</span></a>
             <a onclick="navigateTo('profile')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100"><i class="fa-solid fa-user w-5"></i><span class="font-medium">Profile</span></a>
@@ -1054,6 +1056,10 @@ function createSidebar(role) {
             <a onclick="navigateTo('admin-roster')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-id-card-clip w-5"></i>
                 <span class="font-medium">Student Roster</span>
+            </a>
+            <a href="/ai-assistant" onclick="openAIAssistant(event)" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
+                <i class="fa-solid fa-robot w-5"></i>
+                <span class="font-medium">AIcee Assistant</span>
             </a>
             <a onclick="navigateTo('admin-arena')" class="sidebar-link flex items-center gap-3 px-5 py-3 text-gray-700 hover:bg-gray-100">
                 <i class="fa-solid fa-bolt w-5 text-indigo-500"></i>
@@ -3077,6 +3083,7 @@ async function login() {
         initCharts();
 
         await checkDiagnosticQuiz();
+        if (window.location.pathname === "/ai-assistant") await openAIAssistant(true);
         restoreLoginButton();
 
     } catch (error) {
@@ -3279,6 +3286,7 @@ async function completeExternalLogin(data) {
     if (currentUser.role === "student") await loadDiagnosticProfileData();
     initCharts();
     await checkDiagnosticQuiz();
+    if (window.location.pathname === "/ai-assistant") await openAIAssistant(true);
 }
 
 async function handleGoogleAuthCredential(response) {
@@ -4237,7 +4245,7 @@ function setAIceeComposerBusy(isBusy) {
 // 1. LOAD AI CHAT HISTORY (Naka-default na sa currentConversationId)
 async function loadAIChatHistory(conversationId) {
     const targetId = conversationId || currentConversationId;
-    if (currentRole !== "student" || !currentUser.id || !targetId) {
+    if (!currentUser.id || !targetId) {
         return [];
     }
 
@@ -4285,7 +4293,7 @@ async function loadAIChatHistory(conversationId) {
 
 // 1. Kumuha at mag-display ng listahan ng past chats sa sidebar
 async function loadConversationsList() {
-    if (currentRole !== "student" || !currentUser.id) return;
+    if (!currentUser.id) return;
     const listContainer = document.getElementById("ai-conversations-list");
     if (!listContainer) return;
 
@@ -4344,7 +4352,11 @@ async function startNewChat() {
         greeting.className = "aicee-chat-bubble aicee-assistant-bubble aicee-greeting-bubble p-4 rounded-2xl max-w-[80%] whitespace-pre-wrap break-words mb-4";
         
         const firstName = String(currentUser.name || "Student").trim().split(/\s+/)[0] || "Student";
-        greeting.textContent = `Hello ${firstName}! I'm ready to help you study. Select a lesson or ask me a question.`;
+        greeting.textContent = currentRole === "teacher"
+            ? `Hello ${firstName}! I can help plan lessons, explain concepts, and review teaching materials.`
+            : currentRole === "admin"
+                ? `Hello ${firstName}! I can help with AICEE system and education technology questions.`
+                : `Hello ${firstName}! I'm ready to help you study. Select a lesson or ask me a question.`;
         
         chatLog.appendChild(greeting);
     }
@@ -4355,7 +4367,7 @@ async function startNewChat() {
 // 4. I-load ang mga mensahe sa loob ng chat
 async function loadAIChatHistory(conversationId) {
     const targetId = conversationId || currentConversationId;
-    if (currentRole !== "student" || !currentUser.id || !targetId) return [];
+    if (!currentUser.id || !targetId) return [];
 
     try {
         const response = await fetch(`/ai/conversations/${targetId}/messages`);
@@ -4379,7 +4391,7 @@ async function loadAIChatHistory(conversationId) {
 
 // 5. Burahin ang current chat
 async function clearAIChatHistory() {
-    if (currentRole !== "student" || !currentUser.id || !currentConversationId) {
+    if (!currentUser.id || !currentConversationId) {
         showLegacyAlert("Walang active chat na pwedeng i-clear.");
         return;
     }
@@ -4410,15 +4422,37 @@ async function clearAIChatHistory() {
 }
 
 // 6. Buksan ang Modal (at i-load ang chat + sidebar)
-async function openAIAssistant() {
+async function openAIAssistant(eventOrFromRoute = false) {
     const modal = document.getElementById("ai-modal");
-    if (!modal) return;
+    if (!modal || !currentUser.id) return;
+
+    const fromRoute = eventOrFromRoute === true;
+    if (eventOrFromRoute && typeof eventOrFromRoute.preventDefault === "function") {
+        eventOrFromRoute.preventDefault();
+    }
+
+    if (!fromRoute && window.location.pathname !== "/ai-assistant") {
+        window.history.pushState({ aiceeAssistant: true }, "", "/ai-assistant");
+    }
 
     modal.classList.remove("hidden", "aicee-ai-modal-closing");
     void modal.offsetWidth;
     modal.classList.add("aicee-ai-modal-open");
 
-    await loadAIceeLearningMaterials();
+    const materialSelect = document.getElementById("ai-module-select");
+    if (materialSelect) materialSelect.classList.toggle("hidden", currentRole !== "student");
+    const voiceInput = document.getElementById("ai-voice-button");
+    if (voiceInput) voiceInput.classList.toggle("hidden", currentRole !== "student");
+    const title = document.getElementById("ai-assistant-title");
+    const subtitle = document.getElementById("ai-assistant-subtitle");
+    if (title) title.textContent = currentRole === "teacher" ? "AIcee Teacher Assistant" : currentRole === "admin" ? "AIcee Assistant" : "AIcee Study Assistant";
+    if (subtitle) subtitle.textContent = currentRole === "teacher"
+        ? "Lesson ideas, explanations, and teaching materials"
+        : currentRole === "admin"
+            ? "AICEE system and education technology help"
+            : "Personalized learning companion";
+
+    if (currentRole === "student") await loadAIceeLearningMaterials();
     
     const chat = document.getElementById("ai-chat-log");
     if (!chat) return;
@@ -4427,7 +4461,11 @@ async function openAIAssistant() {
     const greeting = document.createElement("div");
     greeting.className = "aicee-chat-bubble aicee-assistant-bubble aicee-greeting-bubble p-4 rounded-2xl max-w-[80%] whitespace-pre-wrap break-words mb-4";
     const firstName = String(currentUser.name || "Student").trim().split(/\s+/)[0] || "Student";
-    greeting.textContent = `Hello ${firstName}! I'm ready to help you study. Select a lesson or ask me a question.`;
+    greeting.textContent = currentRole === "teacher"
+        ? `Hello ${firstName}! I can help plan lessons, explain concepts, and review teaching materials.`
+        : currentRole === "admin"
+            ? `Hello ${firstName}! I can help with AICEE system and education technology questions.`
+            : `Hello ${firstName}! I'm ready to help you study. Select a lesson or ask me a question.`;
     chat.appendChild(greeting);
 
     // Default chat fallback
@@ -4457,6 +4495,13 @@ async function openAIAssistant() {
 function closeAIModal() {
     const modal = document.getElementById("ai-modal");
     if (!modal) return;
+    if (window.location.pathname === "/ai-assistant") {
+        if (window.history.state?.aiceeAssistant) {
+            window.history.back();
+        } else {
+            window.history.replaceState({}, "", "/");
+        }
+    }
     modal.classList.remove("aicee-ai-modal-open");
     modal.classList.add("aicee-ai-modal-closing");
     setTimeout(() => {
@@ -4466,6 +4511,18 @@ function closeAIModal() {
         setAIceeComposerBusy(false);
     }, 180);
 }
+
+window.addEventListener("popstate", () => {
+    if (window.location.pathname === "/ai-assistant") {
+        openAIAssistant(true);
+    } else {
+        const modal = document.getElementById("ai-modal");
+        if (modal && !modal.classList.contains("hidden")) {
+            modal.classList.add("hidden");
+            modal.classList.remove("aicee-ai-modal-open", "aicee-ai-modal-closing");
+        }
+    }
+});
 
 function handleAIAttachmentSelection(input) {
     const status = document.getElementById("ai-voice-status");
@@ -7599,6 +7656,10 @@ window.onload = async function () {
             initCharts();
 
             await checkDiagnosticQuiz();
+
+            if (window.location.pathname === "/ai-assistant") {
+                await openAIAssistant(true);
+            }
 
         } catch (error) {
 
