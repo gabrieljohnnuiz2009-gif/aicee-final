@@ -2258,19 +2258,22 @@
     
    <!-- AIcee Chat Modal with History Sidebar (Mobile Responsive Fixed) -->
 <div id="ai-modal" class="hidden fixed inset-0 z-[90] flex items-stretch justify-stretch bg-gray-950">
-    <!-- Ginamit ang flex-col sa mobile, at flex-row (md:flex-row) sa laptop -->
-    <div class="aicee-assistant-workspace bg-gray-900 text-white w-full h-full flex flex-col md:flex-row overflow-hidden">
+    <div class="aicee-assistant-workspace bg-gray-900 text-white w-full h-full flex flex-row overflow-hidden">
 
-        <!-- 1. KALIWANG SIDEBAR: Sa mobile, nasa itaas ito at sakto lang ang height -->
-        <aside class="aicee-assistant-sidebar w-full md:w-72 h-36 md:h-full bg-gray-950 p-3 md:p-5 border-b md:border-b-0 md:border-r border-gray-800 flex flex-col justify-between shrink-0">
+        <!-- Recent chats stay in a side drawer on every screen size. -->
+        <aside id="ai-chat-sidebar" aria-label="Recent chats" class="aicee-assistant-sidebar w-72 h-full bg-gray-950 p-3 md:p-5 border-r border-gray-800 flex flex-col justify-between shrink-0">
             <div class="flex-1 flex flex-col min-h-0">
-                <!-- New Chat Button -->
-                <button type="button" onclick="startNewChat()" class="w-full py-2 px-4 mb-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors shrink-0">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>New chat</span>
-                </button>
+                <div class="flex items-center gap-2 mb-3 shrink-0">
+                    <button type="button" onclick="startNewChat()" class="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>New chat</span>
+                    </button>
+                    <button type="button" onclick="toggleAIChatSidebar(false)" class="md:hidden w-10 h-10 text-gray-300 hover:text-white hover:bg-gray-800 rounded-xl" aria-label="Hide recent chats">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
 
-                <div class="text-[10px] md:text-[11px] uppercase tracking-wider text-gray-500 font-semibold mb-2 px-2 shrink-0">Recent Chats</div>
+                <div class="text-[10px] md:text-[11px] uppercase tracking-wider text-gray-500 font-semibold mb-2 px-2 shrink-0">Recent chats</div>
 
                 <!-- Listahan ng conversations -->
                 <div id="ai-conversations-list" class="flex-1 overflow-y-auto space-y-1 pr-1">
@@ -2278,15 +2281,19 @@
                 </div>
             </div>
         </aside>
+        <button id="ai-sidebar-scrim" type="button" class="aicee-assistant-sidebar-scrim hidden" onclick="toggleAIChatSidebar(false)" aria-label="Close recent chats"></button>
 
-        <!-- 2. KANANG MAIN CHAT AREA: Sa mobile, nasa ibaba ito at mas malaki ang space -->
-        <main class="flex-1 flex flex-col justify-between bg-gray-900 min-w-0 h-[calc(100%-9rem)] md:h-full">
-            <!-- Modal Header -->
+        <main class="flex-1 flex flex-col justify-between bg-gray-900 min-w-0 h-full">
             <div class="p-3 md:p-4 border-b border-gray-800 flex items-center justify-between shrink-0">
-                <div>
-                    <h3 id="ai-assistant-title" class="font-bold text-sm md:text-lg text-gray-100">AIcee Study Assistant</h3>
-                    <p id="ai-assistant-subtitle" class="text-[10px] md:text-sm text-gray-400">Personalized learning companion</p>
-                    <p class="text-[10px] md:text-xs text-gray-400">AIcee can make mistakes. Check important info.</p>
+                <div class="flex items-center gap-3 min-w-0">
+                    <button id="ai-sidebar-toggle" type="button" onclick="toggleAIChatSidebar()" class="w-10 h-10 shrink-0 text-gray-300 hover:text-white hover:bg-gray-800 rounded-xl transition-colors" aria-label="Hide recent chats" aria-controls="ai-chat-sidebar" aria-expanded="true" title="Hide recent chats">
+                        <i class="fa-solid fa-bars-staggered"></i>
+                    </button>
+                    <div class="min-w-0">
+                        <h3 id="ai-assistant-title" class="font-bold text-sm md:text-lg text-gray-100">AIcee Study Assistant</h3>
+                        <p id="ai-assistant-subtitle" class="text-[10px] md:text-sm text-gray-400">Personalized learning companion</p>
+                        <p class="text-[10px] md:text-xs text-gray-400">AIcee can make mistakes. Check important info.</p>
+                    </div>
                 </div>
                 <div class="flex items-center gap-2 md:gap-4">
                     <button type="button" onclick="clearAIChatHistory()" class="text-[11px] md:text-xs text-gray-400 hover:text-red-400 flex items-center gap-1 transition-colors">
