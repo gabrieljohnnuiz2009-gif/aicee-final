@@ -1,18 +1,50 @@
 "use strict";
 
 const CONFUSABLES = new Map(Object.entries({
-    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i",
-    "α": "a", "β": "b", "ε": "e", "ι": "i", "κ": "k", "μ": "m", "ν": "n", "ο": "o", "ρ": "p", "τ": "t", "χ": "x"
+    // Common Cyrillic and Greek lookalikes. NFKC and mark removal below handle
+    // compatibility forms and accents; this map catches cross-script swaps.
+    "а": "a", "в": "b", "с": "c", "ԁ": "d", "е": "e", "һ": "h", "і": "i", "ј": "j",
+    "к": "k", "м": "m", "ո": "n", "о": "o", "р": "p", "զ": "q", "г": "r", "ѕ": "s",
+    "т": "t", "υ": "u", "ν": "v", "ԝ": "w", "х": "x", "у": "y", "ᴢ": "z", "ӏ": "l",
+    "α": "a", "β": "b", "ϲ": "c", "δ": "d", "ε": "e", "ϝ": "f", "ɡ": "g", "η": "h",
+    "ι": "i", "κ": "k", "λ": "l", "μ": "m", "ո": "n", "ο": "o", "ρ": "p", "τ": "t",
+    "υ": "u", "χ": "x", "γ": "y", "ζ": "z"
 }));
 
+const LEET_MAP = Object.freeze({
+    "0": "o", "1": "i", "!": "i", "|": "i", "2": "z", "3": "e", "4": "a", "@": "a",
+    "5": "s", "$": "s", "6": "g", "7": "t", "8": "b", "9": "g"
+});
+
+// This is a local fallback lexicon. The multilingual moderation model remains
+// the primary classifier; schools can extend this list through the environment.
 const DEFAULT_TERMS = [
-    "fuck", "fucking", "motherfucker", "shit", "bitch", "asshole", "bastard",
-    "putangina", "putang ina", "tangina", "tang ina", "gago", "bobo", "tanga",
-    "vete a la mierda", "hijo de puta", "mierda", "씨발", "좆까", "死ね", "くそ"
+    // English profanity and sexualized terms
+    "fuck", "fucking", "motherfucker", "shit", "bullshit", "bitch", "asshole", "bastard",
+    "dick", "cock", "pussy", "cunt", "slut", "whore", "porn", "pornography", "hentai",
+    "nudes", "sexting", "masturbate", "masturbation", "orgasm", "blowjob", "handjob", "anal",
+    "erotic", "hookup", "hooking up",
+    // Filipino / Tagalog
+    "putangina", "putang ina", "tangina", "tang ina", "gago", "bobo", "tanga", "ulol",
+    "leche", "kupal", "kantot", "kantutan", "jakol", "iyot", "libog", "pekpek", "burat", "salsal", "bold",
+    // Spanish and Portuguese
+    "vete a la mierda", "hijo de puta", "mierda", "joder", "cabrón", "coño", "follar", "porno",
+    "caralho", "porra", "foda-se", "pornografia",
+    // French, German, Italian, Dutch
+    "merde", "putain", "connard", "salope", "scheiße", "scheisse", "arschloch", "fick",
+    "cazzo", "vaffanculo", "stronza", "klootzak", "tering",
+    // Indonesian / Malay and Hindi / Urdu romanizations
+    "kontol", "memek", "anjing", "bangsat", "ngentot", "bokep", "madarchod", "bhenchod", "chutiya",
+    // Common Cyrillic, Arabic, Chinese, Japanese, and Korean terms
+    "блядь", "сука", "ебать", "порно", "секс", "جنس", "إباحية", "色情", "性交", "操你妈",
+    "セックス", "ポルノ", "自慰", "くそ", "死ね", "씨발", "좆까", "야동", "자위"
 ];
 
-const ACADEMIC_CONTEXT = /\b(meaning|definition|define|quoted?|historical|linguistic|academic|research|vocabulary|word|term|translation|translate|explain|study)\b/i;
-const SAFE_WARNING = "Please keep your language respectful. AICEE is a learning environment where everyone should feel safe. Kindly revise your message before continuing.";
+const CHAT_SAFETY_INSTRUCTION = `This is a school learning space used by minors. Do not create or roleplay sexual content, sexual solicitation, explicit sexual instructions, pornography, grooming, bullying, slurs, threats, or instructions for self-harm. Do not repeat a user's abusive wording. Refuse briefly and redirect to a safe learning topic. For a genuine health or biology question, give a brief, factual, age-appropriate, non-graphic explanation and encourage the learner to ask a trusted adult or school professional for personal help.`;
+
+const SAFE_WORD_DEFINITION_REQUEST = /^(?:what is the meaning of the word [\p{L}\p{N}]+(?: in a historical quote)?|what is the definition of the word [\p{L}\p{N}]+|define the word [\p{L}\p{N}]+|translate the word [\p{L}\p{N}]+|ano ang ibig sabihin ng salitang [\p{L}\p{N}]+)[?.! ]*$/iu;
+
+const SAFE_WARNING = "Please rewrite this message in respectful, school-appropriate language. AICEE can help with factual health or biology questions when they are phrased clearly and non-graphically.";
 const ARENA_WARNING = "Debate the idea, not the person. Please revise your argument and maintain respectful communication.";
 
 class ModerationUnavailableError extends Error {
@@ -27,25 +59,83 @@ function normalizeText(value) {
     return String(value || "")
         .normalize("NFKC")
         .toLowerCase()
-        .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
-        .replace(/[а-ео-рсхуіαβεικμνορτχ]/gu, character => CONFUSABLES.get(character) || character)
+        .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/gu, "")
+        .replace(/\p{Cf}/gu, "")
+        .replace(/[\u0430-\u044F\u0451\u03B1-\u03C9ϲϝɡոԁԝզӏᴢ]/gu, character => CONFUSABLES.get(character) || character)
         .normalize("NFD")
         .replace(/\p{M}/gu, "")
-        .replace(/([\p{L}])\1{2,}/gu, "$1$1");
+        .replace(/([\p{L}])\1+/gu, "$1");
+}
+
+function normalizeLeetspeak(value) {
+    return normalizeText(value).replace(/[0123456789@$!|]/gu, character => LEET_MAP[character] || character);
+}
+
+function termVariants(value) {
+    const base = normalizeLeetspeak(value).replace(/[^\p{L}\p{N}]/gu, "");
+    if (!base) return [];
+    const variants = new Set([base]);
+    // Common deliberate substitutions; scoped to candidate words to avoid
+    // globally changing ordinary text and creating broad false positives.
+    variants.add(base.replace(/u/g, "v"));
+    variants.add(base.replace(/ph/g, "f"));
+    variants.add(base.replace(/ck/g, "k"));
+    variants.add(base.replace(/ck/g, "x"));
+    variants.add(base.replace(/c/g, "k"));
+    if (base === "fuck") variants.add("fack");
+    return [...variants].filter(variant => variant.length >= 2);
 }
 
 function findLocalTerms(text, extraTerms = []) {
-    const normalized = normalizeText(text).replace(/[013@$!]/g, character => ({ "0": "o", "1": "i", "3": "e", "@": "a", "$": "s", "!": "i" })[character]);
-    if (ACADEMIC_CONTEXT.test(normalized)) return [];
-    const compact = normalized.replace(/([\p{L}])\1+/gu, "$1").replace(/[^\p{L}\p{N}]/gu, "");
-    const words = new Set((normalized.match(/[\p{L}\p{N}]+/gu) || []).map(word => word.replace(/([\p{L}])\1+/gu, "$1")));
-    const terms = [...DEFAULT_TERMS, ...extraTerms].map(term => normalizeText(term).replace(/([\p{L}])\1+/gu, "$1")).filter(Boolean);
-    return [...new Set(terms.filter(term => {
-        const termWords = term.match(/[\p{L}\p{N}]+/gu) || [];
-        if (termWords.length === 1) return words.has(termWords[0]) || compact.includes(termWords[0]);
-        const compactTerm = term.replace(/[^\p{L}\p{N}]/gu, "");
-        return compactTerm.length >= 5 && compact.includes(compactTerm);
-    }))];
+    const normalized = normalizeText(text);
+    const tokens = (normalized.match(/[\p{L}\p{N}]+/gu) || []).map(normalizeLeetspeak);
+    const candidates = new Set(tokens);
+
+    // Join short adjacent fragments so forms such as separated letters and
+    // punctuation between letters receive the same check as a normal word.
+    for (let start = 0; start < tokens.length; start++) {
+        let joined = "";
+        for (let end = start; end < Math.min(tokens.length, start + 6); end++) {
+            const fragment = tokens[end];
+            if (!fragment) break;
+            if (end > start && fragment.length > 2 && tokens.slice(start, end).every(part => part.length > 2)) break;
+            joined += fragment;
+            if (joined.length > 48) break;
+            for (const variant of termVariants(joined)) candidates.add(variant);
+        }
+    }
+
+    const configuredTerms = String(process.env.AICEE_BLOCKED_TERMS || "")
+        .split(/\r?\n|\s*\|\s*/u)
+        .map(term => term.trim())
+        .filter(Boolean);
+    const terms = [...new Set([...DEFAULT_TERMS, ...configuredTerms, ...extraTerms])];
+    const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+    const matches = terms.filter(term => {
+        const termWords = normalizeLeetspeak(term).match(/[\p{L}\p{N}]+/gu) || [];
+        if (!termWords.length) return false;
+        if (termWords.length === 1) {
+            const variants = termVariants(termWords[0]);
+            if (variants.some(variant => candidates.has(variant))) return true;
+            // East Asian scripts commonly have no spaces between words; use
+            // substring matching only for those scripts and curated terms.
+            const compactText = tokens.join("");
+            return cjk.test(termWords[0]) && variants.some(variant => compactText.includes(variant));
+        }
+
+        for (let start = 0; start <= tokens.length - termWords.length; start++) {
+            if (termWords.every((word, offset) => termVariants(word).includes(tokens[start + offset]))) return true;
+        }
+        return candidates.has(termWords.join(""));
+    });
+
+    // Allow only a narrowly phrased, single-word definition request. General
+    // words like "meaning" or "research" must never disable the local filter.
+    const configuredOrExtraMatch = matches.some(match => [...configuredTerms, ...extraTerms]
+        .some(term => normalizeText(term) === normalizeText(match)));
+    if (matches.length === 1 && !configuredOrExtraMatch && SAFE_WORD_DEFINITION_REQUEST.test(normalized.trim())) return [];
+    return matches;
 }
 
 function moderationCategories(result) {
@@ -142,6 +232,7 @@ function collectModeratedFields(value, key = "", found = []) {
 
 module.exports = {
     ARENA_WARNING,
+    CHAT_SAFETY_INSTRUCTION,
     SAFE_WARNING,
     ModerationUnavailableError,
     collectModeratedFields,
