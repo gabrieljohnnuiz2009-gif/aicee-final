@@ -63,7 +63,7 @@
         <section class="login-showcase hidden lg:flex flex-col justify-between p-12 xl:p-16 text-white relative overflow-hidden">
             <div class="login-showcase-shine" aria-hidden="true"></div>
 
-            <div class="flex items-center gap-4 login-reveal login-delay-1">
+            <div class="flex items-center gap-4 login-reveal login-delay-1 login-brand">
                 <div class="login-logo-shell">
                     <img
                         src="./assets/aicee-logo.png"
@@ -110,7 +110,7 @@
                 </div>
             </div>
 
-            <div class="flex items-center justify-between text-xs text-white/55 login-reveal login-delay-3">
+            <div class="flex items-center justify-between text-xs text-white/55 login-reveal login-delay-3 login-footer">
                 <span>Built for Senior High School learners</span>
                 <span class="flex items-center gap-2">
                     <i class="fa-solid fa-circle-check text-emerald-300"></i>
@@ -160,7 +160,7 @@
             </div>
         </section>
 
-        <section class="login-form-side flex items-center justify-center px-5 py-10 sm:px-10 lg:px-12 w-full max-w-full">
+        <section class="login-form-side login-access-dock flex items-center justify-center px-5 py-10 sm:px-10 lg:px-12 w-full max-w-full">
             <div class="w-full max-w-md login-card-wrap login-reveal login-delay-2">
 
                 <div class="lg:hidden flex items-center gap-3 justify-center mb-8">
@@ -175,7 +175,7 @@
                     </div>
                 </div>
 
-                <div class="login-card">
+                <div class="login-card login-card-v2">
                     <div class="mb-8">
                         <div class="login-eyebrow">
                             <i class="fa-solid fa-sparkles"></i>
@@ -416,93 +416,41 @@
             <div class="p-4 sm:p-6 lg:p-8 overflow-x-hidden overflow-y-auto w-full max-w-full flex-1" style="height: calc(100dvh - 64px)">
                 
                 <!-- STUDENT DASHBOARD -->
-                <div id="student-dashboard" class="space-y-6 sm:space-y-8 max-w-full">
+                <div id="student-dashboard" class="student-home-layout space-y-6 sm:space-y-8 max-w-full">
 
-                    <!-- AI-CENTERED HERO -->
-                    <section class="relative overflow-hidden rounded-[24px] sm:rounded-[32px] border border-blue-100 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 p-6 sm:p-9 text-white shadow-xl shadow-blue-900/10 w-full">
-                        <div class="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-white/10 blur-2xl" aria-hidden="true"></div>
-                        <div class="absolute -bottom-28 left-1/3 w-64 h-64 rounded-full bg-cyan-300/10 blur-3xl" aria-hidden="true"></div>
-
-                        <div class="relative z-10 grid lg:grid-cols-[1fr_auto] gap-8 items-center">
-                            <div>
-                                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold backdrop-blur">
-                                    <i class="fa-solid fa-sparkles"></i>
-                                    Personalized learning bridge
-                                </div>
-
-                                <h2 class="text-2xl sm:text-4xl font-bold tracking-tight mt-5">
-                                    Hi, <span id="learning-welcome-name">Student</span>. AIcee is learning how you learn.
-                                </h2>
-
-                                <p class="mt-3 text-white/75 max-w-2xl text-sm sm:text-base leading-relaxed">
-                                    AIcee uses your recurring diagnostic results, learning bio, and study conversations to personalize guidance. You can also study from teacher-provided PDF learning materials.
-                                </p>
-
-                                <div class="flex flex-col sm:flex-row gap-3 mt-7">
-                                    <button
-                                        type="button"
-                                        onclick="openAIAssistant()"
-                                        class="min-h-12 px-6 rounded-2xl bg-white text-blue-700 font-bold inline-flex items-center justify-center gap-2 hover:bg-blue-50 transition-all shadow-lg shadow-blue-950/10"
-                                    >
-                                        <i class="fa-solid fa-robot"></i>
-                                        Ask AIcee
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onclick="navigateTo('profile')"
-                                        class="min-h-12 px-6 rounded-2xl bg-white/10 border border-white/20 text-white font-semibold inline-flex items-center justify-center gap-2 hover:bg-white/15 transition-all"
-                                    >
-                                        <i class="fa-solid fa-brain"></i>
-                                        My Learning Profile
-                                    </button>
-                                </div>
+                    <!-- Student home: editorial welcome, not a full-width promo banner. -->
+                    <section class="student-welcome">
+                        <div class="student-welcome-copy">
+                            <p class="student-welcome-kicker"><span></span> YOUR LEARNING SPACE</p>
+                            <h2>Welcome back, <span id="learning-welcome-name">Student</span><span class="student-welcome-period">.</span></h2>
+                            <p class="student-welcome-description">A little progress every day adds up. Pick up where you left off, or ask AIcee to help you make sense of a topic.</p>
+                            <div class="student-welcome-actions">
+                                <button type="button" onclick="openAIAssistant()" class="student-action-primary"><i class="fa-solid fa-comment-dots"></i> Start learning with AIcee <i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+                                <button type="button" onclick="navigateTo('profile')" class="student-action-link"><i class="fa-solid fa-chart-line"></i> View learning profile</button>
                             </div>
-
-                            <div class="hidden lg:grid place-items-center w-44 h-44 rounded-[36px] bg-white/10 border border-white/15 backdrop-blur-xl shadow-2xl">
-                                <div class="text-center">
-                                    <div class="w-20 h-20 mx-auto rounded-3xl bg-white/15 flex items-center justify-center text-4xl">
-                                        <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                    </div>
-                                    <div id="learning-profile-status" class="mt-4 text-sm font-bold">Personalizing...</div>
-                                    <div class="text-[11px] text-white/60 mt-1">Private AI context</div>
-                                </div>
-                            </div>
+                        </div>
+                        <div class="student-welcome-art">
+                            <div class="student-welcome-orbit student-welcome-orbit-one" aria-hidden="true"></div>
+                            <div class="student-welcome-orbit student-welcome-orbit-two" aria-hidden="true"></div>
+                            <div class="student-welcome-core" aria-hidden="true"><i class="fa-solid fa-book-open-reader"></i></div>
+                            <span class="student-welcome-spark student-welcome-spark-one" aria-hidden="true">✦</span>
+                            <span class="student-welcome-spark student-welcome-spark-two" aria-hidden="true">✧</span>
+                            <div class="student-welcome-status"><span></span><div><small>AIcee learning profile</small><strong id="learning-profile-status">Personalizing...</strong></div></div>
                         </div>
                     </section>
 
-                    <!-- LEARNING SUMMARY -->
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 w-full">
-                        <section class="aicee-panel p-5 sm:p-6 relative overflow-hidden">
-                            <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
-                                <i class="fa-solid fa-arrow-trend-up"></i>
-                            </div>
-                            <div class="text-xs uppercase tracking-[.14em] text-gray-400 font-bold mt-5">Strongest area</div>
-                            <div id="learning-strongest-area" class="text-xl sm:text-2xl font-bold mt-2 text-gray-900">Analyzing...</div>
-                            <p class="text-xs text-gray-500 mt-2">Based on your latest diagnostic assessment.</p>
-                        </section>
-
-                        <section class="aicee-panel p-5 sm:p-6 relative overflow-hidden">
-                            <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
-                                <i class="fa-solid fa-bullseye"></i>
-                            </div>
-                            <div class="text-xs uppercase tracking-[.14em] text-gray-400 font-bold mt-5">Needs focus</div>
-                            <div id="learning-needs-focus" class="text-xl sm:text-2xl font-bold mt-2 text-gray-900">Analyzing...</div>
-                            <p class="text-xs text-gray-500 mt-2">AIcee can prioritize this area during study conversations.</p>
-                        </section>
-
-                        <section class="aicee-panel p-5 sm:p-6 relative overflow-hidden">
-                            <div class="w-11 h-11 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center text-xl">
-                                <i class="fa-solid fa-fingerprint"></i>
-                            </div>
-                            <div class="text-xs uppercase tracking-[.14em] text-gray-400 font-bold mt-5">Personalization</div>
-                            <div id="learning-personalization-label" class="text-xl sm:text-2xl font-bold mt-2 text-gray-900">Ready</div>
-                            <p id="learning-personalization-copy" class="text-xs text-gray-500 mt-2">Complete your diagnostic assessment to improve AIcee's guidance.</p>
-                        </section>
-                    </div>
+                    <!-- One compact learning brief replaces the old row of three generic cards. -->
+                    <section class="learning-signal-board" aria-label="Learning snapshot">
+                        <div class="learning-signal-heading"><div><p class="aicee-kicker">YOUR LATEST SNAPSHOT</p><h3>What your learning is showing</h3></div><span class="learning-snapshot-mark"><i class="fa-solid fa-wave-square"></i></span></div>
+                        <div class="learning-signal-list">
+                            <div class="learning-signal-item learning-signal-strength"><span class="learning-signal-icon"><i class="fa-solid fa-arrow-trend-up"></i></span><div class="learning-signal-copy"><small>Strongest area</small><strong id="learning-strongest-area">Analyzing...</strong><span>Based on your latest diagnostic assessment.</span></div></div>
+                            <div class="learning-signal-item learning-signal-focus"><span class="learning-signal-icon"><i class="fa-solid fa-crosshairs"></i></span><div class="learning-signal-copy"><small>Ready for a little focus</small><strong id="learning-needs-focus">Analyzing...</strong><span>AIcee can prioritize this area during study conversations.</span></div></div>
+                            <div class="learning-signal-item learning-signal-profile"><span class="learning-signal-icon"><i class="fa-solid fa-fingerprint"></i></span><div class="learning-signal-copy"><small>Personalization</small><strong id="learning-personalization-label">Ready</strong><span id="learning-personalization-copy">Complete your diagnostic assessment to improve AIcee's guidance.</span></div></div>
+                        </div>
+                    </section>
 
                    <!-- INSIGHT + DIAGNOSTIC -->
-<div class="grid grid-cols-1 xl:grid-cols-[1.1fr_.9fr] gap-6 items-start w-full max-w-full">
+<div class="student-dashboard-sections grid grid-cols-1 xl:grid-cols-[1.1fr_.9fr] gap-6 items-start w-full max-w-full">
 
     <!-- LEFT COLUMN -->
     <div class="space-y-6 w-full max-w-full">
