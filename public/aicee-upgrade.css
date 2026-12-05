@@ -2408,16 +2408,67 @@ button:not(:disabled):hover::after,
         margin-left: 0 !important;
     }
 }
-
-
-/* Temporarily hide Arena and Debates across all roles */
-a[href*="arena"],
-button[data-page*="arena"],
-[data-page="arena"],
-[id*="arena"],
-a[href*="debate"],
-button[data-page*="debate"],
-[data-page*="debate"],
-[id*="debate"] {
-  display: none !important;
+/* Standalone AIcee Assistant workspace */
+#ai-modal {
+    padding: 0 !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    background: #0b1220 !important;
+    backdrop-filter: none !important;
 }
+
+#ai-modal .aicee-assistant-workspace {
+    width: 100vw !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+#ai-modal .aicee-assistant-sidebar {
+    width: 280px;
+    height: 100% !important;
+    max-height: none !important;
+}
+
+#ai-modal main {
+    height: 100% !important;
+    min-height: 0;
+}
+
+#ai-chat-log {
+    width: min(100%, 1050px);
+    margin-inline: auto;
+    padding: clamp(20px, 4vw, 48px) clamp(16px, 5vw, 72px) !important;
+}
+
+#ai-modal main > div:last-child {
+    padding: 18px clamp(16px, 4vw, 48px) 22px !important;
+}
+
+#ai-modal main > div:last-child > * {
+    width: min(100%, 1050px);
+    margin-inline: auto;
+}
+
+#ai-modal .aicee-chat-row-user .aicee-chat-bubble { max-width: min(82%, 760px) !important; }
+#ai-modal .aicee-chat-row-model .aicee-chat-bubble { max-width: min(92%, 900px) !important; }
+
+@media (max-width: 767px) {
+    #ai-modal .aicee-assistant-workspace { flex-direction: column !important; }
+    #ai-modal .aicee-assistant-sidebar {
+        width: 100% !important;
+        height: 118px !important;
+        max-height: 118px !important;
+        padding: 10px 12px !important;
+    }
+    #ai-modal .aicee-assistant-sidebar > div { min-height: 0; }
+    #ai-modal main { height: calc(100% - 118px) !important; }
+    #ai-chat-log { padding: 18px 14px !important; }
+    #ai-modal .aicee-chat-row-user .aicee-chat-bubble,
+    #ai-modal .aicee-chat-row-model .aicee-chat-bubble { max-width: 94% !important; }
+    #ai-modal main > div:last-child { padding: 12px !important; }
+}
+
