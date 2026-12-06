@@ -1088,18 +1088,7 @@ function createSidebar(role) {
         `;
     }
 
-    for (const [nav, label] of [[studentNav, "Study Hub"], [teacherNav, "Teacher Workspace"], [adminNav, "System Status"]]) {
-        if (!nav) continue;
-        const workspace = document.createElement("button");
-        workspace.type = "button";
-        workspace.className = "sidebar-link flex items-center gap-3 px-5 py-3 text-left w-full";
-        const icon = document.createElement("i");
-        icon.className = "fa-solid fa-book-open w-5";
-        icon.setAttribute("aria-hidden", "true");
-        workspace.append(icon, document.createTextNode(label));
-        workspace.addEventListener("click", () => window.openLearningWorkspace());
-        nav.prepend(workspace);
-    }
+    window.installLearningNavigation?.({ student: studentNav, teacher: teacherNav, admin: adminNav });
     enhanceInteractiveElements();
 }
 
@@ -1235,6 +1224,7 @@ function hideAllDashboards() {
         'admin-content-safety-view',
         'arena-view',
         'arena-admin-view',
+        'learning-workspace',
     ];
 
     views.forEach(id => {
@@ -1244,6 +1234,7 @@ function hideAllDashboards() {
             el.classList.add('hidden');
         }
     });
+    window.invalidateLearningPage?.();
 }
 
 function populateModules() {
@@ -2597,7 +2588,10 @@ function setActiveSidebarPage(page) {
     document.querySelectorAll(".sidebar-link").forEach(link => {
         const onclick = link.getAttribute("onclick") || "";
         const isActive = onclick.includes(`navigateTo('${page}')`) || onclick.includes(`navigateTo(\"${page}\")`);
-        link.classList.toggle("is-active", isActive);
+        const selected = isActive || link.dataset.campusPage === page;
+        link.classList.toggle("is-active", selected);
+        if (selected) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
     });
 }
 
@@ -3671,7 +3665,7 @@ function openTeacherStudentInsight(studentId) {
     );
 }
 
-async function navigateTo(page) {
+async function navigateTo(page, context) {
 
     closeMobileSidebar();
 
@@ -3726,6 +3720,10 @@ async function navigateTo(page) {
 
     setActiveSidebarPage(page);
     hideAllDashboards();
+
+    if (page.startsWith("campus/")) {
+        return window.openLearningPage?.(page.slice(7), currentRole, context);
+    }
 
     if (page === "arena") {
         if (currentRole !== "student") return;

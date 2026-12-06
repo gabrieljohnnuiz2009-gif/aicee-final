@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="aicee-upgrade.css">
     <link rel="stylesheet" href="aicee-redesign.css">
     <link rel="stylesheet" href="/learning-workspace.css">
+    <link rel="stylesheet" href="/nexus-campus.css">
     <meta name="aicee-google-client-id" content="409554720919-g18nltf7kpp5kfg4tfbppljatoifr0t0.apps.googleusercontent.com">
     <meta name="referrer" content="no-referrer">
     <!-- DataTables JavaScript -->
@@ -415,8 +416,13 @@
             </header>
             
             <!-- Content Area -->
-            <div class="p-4 sm:p-6 lg:p-8 overflow-x-hidden overflow-y-auto w-full max-w-full flex-1" style="height: calc(100dvh - 64px)">
+            <div class="campus-content p-4 sm:p-6 lg:p-8 overflow-x-hidden overflow-y-auto w-full max-w-full flex-1" style="height: calc(100dvh - 64px)">
                 
+                <section id="learning-workspace" class="hidden" aria-labelledby="learning-workspace-title">
+                    <header class="learning-header"><h2 id="learning-workspace-title" tabindex="-1"></h2></header>
+                    <p id="learning-workspace-status" class="learning-status" role="status"></p>
+                    <div id="learning-workspace-content"></div>
+                </section>
                 <!-- STUDENT DASHBOARD -->
                 <div id="student-dashboard" class="space-y-6 sm:space-y-8 max-w-full">
 
@@ -2765,14 +2771,5 @@
         </form>
     </div>
 </div>
-<dialog id="learning-workspace" aria-labelledby="learning-workspace-title">
-    <header class="learning-header">
-        <h2 id="learning-workspace-title">Study Hub</h2>
-        <form method="dialog"><button class="learning-action" aria-label="Close workspace">Close</button></form>
-    </header>
-    <nav id="learning-workspace-tabs" class="learning-actions" aria-label="Workspace sections"></nav>
-    <p id="learning-workspace-status" class="learning-status" role="status"></p>
-    <main id="learning-workspace-content"></main>
-</dialog>
 </body>
 </html>

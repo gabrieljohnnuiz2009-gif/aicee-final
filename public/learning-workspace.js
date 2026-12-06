@@ -2,7 +2,6 @@
 
 (() => {
     const dialog = document.getElementById("learning-workspace");
-    const tabs = document.getElementById("learning-workspace-tabs");
     const content = document.getElementById("learning-workspace-content");
     const status = document.getElementById("learning-workspace-status");
     let screenNumber = 0;
@@ -171,7 +170,6 @@
         if (!active()) return;
         const replay = card(parent, "Continue studying", chats.length ? (chats[0].title || "Your recent AIcee chat") : "Start with an AIcee chat or make a study plan.");
         button(chats.length ? "Resume latest chat" : "Open Study Assistant", replay, async () => {
-            dialog.close();
             await openAIAssistant();
             if (chats.length) await selectConversation(Number(chats[0].id));
         }, "learning-action learning-primary");
@@ -561,7 +559,6 @@
             element("p", item.review, section, "learning-preserve");
             button("Download module: " + item.module_title, section, () => viewModule(Number(item.module_id)));
             button("Open activity: " + item.assignment_title, section, async () => {
-                dialog.close();
                 await navigateTo("assignments");
             });
             if (role === "student") button("Practice " + item.topic, section, () => showTab("Practice", item));
@@ -816,6 +813,108 @@
         button("Open a case", section, display);
     }
 
+    async function renderBuddy(parent, active) {
+        let state = await api("/campus-buddy");
+        if (!active()) return;
+        const stage = element("section", "", parent, "buddy-playground");
+        const bubble = element("p", "Hi! Drag me around the garden or tap me to chat.", stage, "buddy-speech");
+        bubble.setAttribute("role", "status");
+        const pet = element("button", "", stage, "buddy-avatar");
+        pet.type = "button";
+        pet.setAttribute("aria-label", "Buddy. Tap to talk, or use arrow keys to move.");
+        pet.innerHTML = '<span class="buddy-body" aria-hidden="true"><span class="buddy-ear left"></span><span class="buddy-ear right"></span><span class="buddy-face"><span class="buddy-eyes"></span><span class="buddy-mouth"></span></span><span class="buddy-feet"></span><span class="buddy-leaf"></span></span>';
+        const stats = card(parent, "Buddy care", "Drag with a mouse or your finger. Use the arrow keys when Buddy has keyboard focus.");
+        const growth = element("p", "", stats);
+        const meter = element("progress", "", stats);
+        meter.setAttribute("aria-label", "Progress to Buddy's next stage");
+        const positionKey = "aicee_buddy_position_" + currentUser.id;
+        let x = 0.48;
+        let y = 0.62;
+        try {
+            const saved = JSON.parse(localStorage.getItem(positionKey) || "null");
+            if (Array.isArray(saved) && saved.every(Number.isFinite)) [x, y] = saved;
+        } catch { /* Keep the initial position. */ }
+        function place(left, top) {
+            x = Math.max(0, Math.min(1, left));
+            y = Math.max(0, Math.min(1, top));
+            const bounds = stage.getBoundingClientRect();
+            const inset = 12;
+            pet.style.left = inset + Math.max(0, bounds.width - pet.offsetWidth - inset * 2) * x + "px";
+            pet.style.top = 70 + Math.max(0, bounds.height - pet.offsetHeight - 84) * y + "px";
+        }
+        function remember() {
+            try { localStorage.setItem(positionKey, JSON.stringify([x, y])); } catch { /* Position still works for this visit. */ }
+        }
+        const resize = new ResizeObserver(() => place(x, y));
+        resize.observe(stage);
+        buddyCleanup = () => resize.disconnect();
+        let drag;
+        let skipClick = false;
+        pet.addEventListener("pointerdown", event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            const start = pet.getBoundingClientRect();
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: event.clientX - start.left, dy: event.clientY - start.top, moved: false };
+            pet.setPointerCapture(event.pointerId);
+        });
+        pet.addEventListener("pointermove", event => {
+            if (!drag || drag.id !== event.pointerId) return;
+            drag.moved ||= Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 5;
+            if (!drag.moved) return;
+            const box = stage.getBoundingClientRect();
+            place((event.clientX - box.left - drag.dx - 12) / Math.max(1, box.width - pet.offsetWidth - 24),
+                (event.clientY - box.top - drag.dy - 70) / Math.max(1, box.height - pet.offsetHeight - 84));
+        });
+        pet.addEventListener("pointerup", () => {
+            skipClick = Boolean(drag?.moved);
+            if (skipClick) remember();
+            drag = null;
+        });
+        pet.addEventListener("pointercancel", () => { drag = null; remember(); });
+        let phrase = 0;
+        const phrases = ["I’m glad you’re here!", "Let’s take a little study break.", "You can move me anywhere in the garden!", "One small step still counts."];
+        pet.onclick = () => {
+            if (skipClick) { skipClick = false; return; }
+            bubble.textContent = phrases[phrase++ % phrases.length];
+        };
+        pet.addEventListener("keydown", event => {
+            const movement = { ArrowLeft: [-.07, 0], ArrowRight: [.07, 0], ArrowUp: [0, -.07], ArrowDown: [0, .07] }[event.key];
+            if (!movement) return;
+            event.preventDefault();
+            place(x + movement[0], y + movement[1]);
+            remember();
+        });
+        const feed = element("button", "", stats, "learning-action learning-primary");
+        feed.type = "button";
+        function display() {
+            stage.dataset.growth = state.stage.toLowerCase();
+            growth.textContent = state.stage + " · " + state.feedings + " treats fed" +
+                (state.target ? " · " + (state.target - state.feedings) + " until next stage" : " · Fully grown");
+            meter.max = state.target || 18;
+            meter.value = Math.min(state.feedings, meter.max);
+            feed.disabled = state.remaining <= 0;
+            feed.textContent = state.remaining > 0 ? "Feed Buddy (" + state.remaining + " left today)" : "Buddy is full for today";
+            place(x, y);
+        }
+        feed.onclick = async () => {
+            feed.disabled = true;
+            const oldStage = state.stage;
+            try {
+                state = await api("/campus-buddy/feed", "POST");
+                if (!active()) return;
+                bubble.textContent = oldStage === state.stage ? "Yum! Thanks for the snack." : "Look, I grew! I’m a " + state.stage.toLowerCase() + " now.";
+                pet.classList.remove("buddy-fed");
+                void pet.offsetWidth;
+                pet.classList.add("buddy-fed");
+            } catch (error) {
+                if (!active()) return;
+                bubble.textContent = error.message;
+                state = await api("/campus-buddy").catch(() => state);
+            }
+            if (active()) display();
+        };
+        display();
+    }
+
     async function renderGames(parent, active) {
         const [buddy, { cards }, achievements] = await Promise.all([api("/buddy"), api("/flashcards"), api("/achievements")]);
         if (!active()) return;
@@ -977,55 +1076,95 @@
     const studentTabs = {
         Today: renderToday, Practice: renderPractice, Flashcards: renderCards, Library: renderLibrary,
         Focus: renderFocus, Tutor: renderTutor, Calendar: renderCalendar, "Topic Map": renderMap,
-        Games: renderGames, Feedback: renderFeedback, Accessibility: renderAccessibility, Collections: renderCollections
+        Games: renderGames, Feedback: renderFeedback, Accessibility: renderAccessibility, Collections: renderCollections, Buddy: renderBuddy
     };
     const teacherTabs = {
         "Question Bank": renderBank, Insights: renderInsights, Planning: renderTeacherPlanning, Calendar: renderCalendar,
-        Feedback: renderFeedback, Collections: renderCollections, Rubrics: renderRubrics, "Demo Classroom": renderDemo
+        Feedback: renderFeedback, Collections: renderCollections, Rubrics: renderRubrics, "Demo Classroom": renderDemo,
+        Accessibility: renderAccessibility, Buddy: renderBuddy
     };
     const adminTabs = {
         "Service Status": renderStatus, "Transfer Preview": renderTransfer, Feedback: renderFeedback,
-        "AI Usage": renderUsage, "Section Features": renderFeatureControls
+        "AI Usage": renderUsage, "Section Features": renderFeatureControls, Accessibility: renderAccessibility, Buddy: renderBuddy
     };
     let enabledStudentFeatures = { games: true, tutor: true };
 
-    async function showTab(name, context) {
-        clearInterval(timer);
-        const current = ++screenNumber;
-        const active = () => dialog.open && current === screenNumber;
-        const available = role === "teacher" ? teacherTabs : role === "admin" ? adminTabs : studentTabs;
-        tabs.replaceChildren();
-        content.replaceChildren();
-        for (const key of Object.keys(available)) {
-            if (role === "student" && ((key === "Games" && !enabledStudentFeatures.games) ||
-                (key === "Tutor" && !enabledStudentFeatures.tutor))) continue;
-            const tab = button(key, tabs, () => showTab(key));
-            tab.setAttribute("aria-pressed", String(key === name));
+    const slug = name => name.toLowerCase().replaceAll(" ", "-");
+    const rolePages = { student: studentTabs, teacher: teacherTabs, admin: adminTabs };
+    const groups = {
+        student: [
+            ["Study tools", ["Today", "Practice", "Flashcards", "Tutor", "Focus"]],
+            ["Learning resources", ["Library", "Topic Map", "Collections", "Calendar"]],
+            ["Campus life", ["Buddy", "Games", "Feedback", "Accessibility"]]
+        ],
+        teacher: [
+            ["Classroom", ["Question Bank", "Collections", "Rubrics", "Calendar", "Planning"]],
+            ["Support & insights", ["Insights", "Feedback", "Demo Classroom", "Buddy", "Accessibility"]]
+        ],
+        admin: [
+            ["School operations", ["Transfer Preview", "Section Features", "Service Status", "AI Usage"]],
+            ["Support", ["Feedback", "Buddy", "Accessibility"]]
+        ]
+    };
+    const icons = { Buddy: "paw", Today: "compass", Tutor: "wand-magic-sparkles", Calendar: "calendar-days",
+        Practice: "pen-ruler", Flashcards: "layer-group", Library: "book", Games: "gamepad", Feedback: "comment-dots",
+        Accessibility: "universal-access", Insights: "chart-simple", "Service Status": "heart-pulse" };
+
+    window.installLearningNavigation = navByRole => {
+        for (const [name, nav] of Object.entries(navByRole)) {
+            if (!nav || !groups[name]) continue;
+            for (const [heading, pages] of groups[name]) {
+                const group = element("details", "", nav, "campus-nav-group");
+                group.open = true;
+                element("summary", heading, group);
+                for (const label of pages) {
+                    const link = button(label, group, () => showTab(label), "sidebar-link campus-nav-link");
+                    link.dataset.campusPage = "campus/" + slug(label);
+                    const icon = element("i", "", null, "fa-solid fa-" + (icons[label] || "book-open"));
+                    icon.setAttribute("aria-hidden", "true");
+                    link.prepend(icon);
+                }
+            }
         }
+    };
+
+    function showTab(name, context) {
+        return navigateTo("campus/" + slug(name), context);
+    }
+
+    window.openLearningPage = async (page, selectedRole, context) => {
+        role = selectedRole;
+        const available = rolePages[role];
+        const name = Object.keys(available || {}).find(key => slug(key) === page);
+        if (!name || !currentUser?.id) return navigateTo("dashboard");
+        const current = ++screenNumber;
+        const active = () => !dialog.classList.contains("hidden") && current === screenNumber;
+        dialog.classList.remove("hidden");
+        const title = document.getElementById("learning-workspace-title");
+        title.textContent = name;
+        document.getElementById("current-page-title").textContent = name;
+        title.focus({ preventScroll: true });
+        dialog.parentElement.scrollTop = 0;
         setStatus("Loading…");
         try {
-            const loading = status.textContent;
+            if (role === "student" && ["Games", "Tutor", "Library"].includes(name)) {
+                const flags = await api("/features");
+                if (!active()) return;
+                enabledStudentFeatures = flags;
+                if ((name === "Games" && !flags.games) || (name === "Tutor" && !flags.tutor)) {
+                    return setStatus("This tool is disabled for your section.", true);
+                }
+            }
             await available[name](content, active, context);
-            if (active() && status.textContent === loading) setStatus("");
+            if (active() && status.textContent === "Loading…") setStatus("");
         } catch (error) {
             if (active()) setStatus(error.message, true);
         }
-    }
+    };
 
     window.openLearningWorkspace = async (context = {}) => {
-        role = currentRole;
-        if (!currentUser?.id || !["student", "teacher", "admin"].includes(role)) return;
-        closeMobileSidebar();
-        document.getElementById("learning-workspace-title").textContent =
-            role === "teacher" ? "Teacher Workspace" : role === "admin" ? "System Status" : "Study Hub";
-        if (!dialog.open) dialog.showModal();
-        const opening = ++screenNumber;
-        if (role === "student") {
-            enabledStudentFeatures = await api("/features").catch(() => ({ games: false, tutor: false }));
-        }
-        if (!dialog.open || opening !== screenNumber) return;
-        const initial = role === "teacher" ? "Question Bank" : role === "admin" ? "Service Status" : context.tutor && enabledStudentFeatures.tutor ? "Tutor" : "Today";
-        return showTab(initial, context);
+        if (context.tutor) closeAIModal();
+        return showTab(context.tutor ? "Tutor" : currentRole === "teacher" ? "Question Bank" : currentRole === "admin" ? "Service Status" : "Today", context);
     };
     window.saveLearningImage = async (file, title) => {
         const bitmap = await createImageBitmap(file);
@@ -1045,10 +1184,13 @@
             bitmap.close();
         }
     };
-    dialog.addEventListener("close", () => {
+    let buddyCleanup;
+    window.invalidateLearningPage = () => {
         ++screenNumber;
+        buddyCleanup?.();
+        buddyCleanup = undefined;
         clearInterval(timer);
         status.textContent = "";
         content.replaceChildren();
-    });
+    };
 })();
