@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="aicee-upgrade.css">
     <link rel="stylesheet" href="aicee-redesign.css">
+    <link rel="stylesheet" href="/learning-workspace.css">
     <meta name="aicee-google-client-id" content="409554720919-g18nltf7kpp5kfg4tfbppljatoifr0t0.apps.googleusercontent.com">
     <meta name="referrer" content="no-referrer">
     <!-- DataTables JavaScript -->
@@ -46,6 +47,7 @@
     <script type="module" src="./aicee-3d.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="app.js" defer></script>
+    <script src="/learning-workspace.js" defer></script>
 </head>
 <body class="tail-container bg-gray-50 text-gray-900 overflow-hidden w-full max-w-full h-[100dvh]">
    <!-- LOGIN PAGE -->
@@ -2306,6 +2308,23 @@
                 </div>
             </div>
 
+            <button id="ai-solo-practice" class="aicee-secondary-button self-start shrink-0 mx-4 my-2 px-3 py-2 rounded-xl text-sm" type="button" hidden onclick="openSoloPractice()">Try solo practice</button>
+            <button id="ai-practice-history" class="aicee-secondary-button self-start shrink-0 mx-4 mb-2 px-3 py-2 rounded-xl text-sm" type="button" hidden onclick="openPracticeHistory()">Practice history &amp; follow-ups</button>
+            <button id="ai-open-tutor-tools" class="aicee-secondary-button self-start shrink-0 mx-4 mb-2 px-3 py-2 rounded-xl text-sm" type="button" hidden onclick="openLearningWorkspace({ conversation: currentConversationId, tutor: true })">Tutor tools</button>
+            <dialog id="solo-practice-dialog" class="aicee-panel rounded-2xl p-5 w-[min(92vw,520px)] max-h-[85dvh] overflow-auto backdrop:bg-black/70" aria-labelledby="solo-practice-title">
+                <form method="dialog" class="flex items-center justify-between gap-3">
+                    <h2 id="solo-practice-title" class="text-xl font-bold">Solo practice</h2>
+                    <button class="px-3 py-2" aria-label="Close solo practice">✕</button>
+                </form>
+                <p id="solo-practice-status" class="my-3 text-sm" role="status"></p>
+                <ul id="solo-practice-history-list" class="space-y-3" hidden></ul>
+                <form id="solo-practice-form" hidden>
+                    <fieldset id="solo-practice-options" class="space-y-3">
+                        <legend id="solo-practice-question" class="font-semibold mb-3"></legend>
+                    </fieldset>
+                    <button class="aicee-primary-button mt-4" type="submit">Check my answer</button>
+                </form>
+            </dialog>
             <!-- Chat Messages Log -->
             <div id="ai-chat-log" class="flex-1 p-3 md:p-4 overflow-y-auto space-y-4">
                 <!-- Messages render here -->
@@ -2746,5 +2765,14 @@
         </form>
     </div>
 </div>
+<dialog id="learning-workspace" aria-labelledby="learning-workspace-title">
+    <header class="learning-header">
+        <h2 id="learning-workspace-title">Study Hub</h2>
+        <form method="dialog"><button class="learning-action" aria-label="Close workspace">Close</button></form>
+    </header>
+    <nav id="learning-workspace-tabs" class="learning-actions" aria-label="Workspace sections"></nav>
+    <p id="learning-workspace-status" class="learning-status" role="status"></p>
+    <main id="learning-workspace-content"></main>
+</dialog>
 </body>
 </html>

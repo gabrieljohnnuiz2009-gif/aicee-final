@@ -1088,6 +1088,18 @@ function createSidebar(role) {
         `;
     }
 
+    for (const [nav, label] of [[studentNav, "Study Hub"], [teacherNav, "Teacher Workspace"], [adminNav, "System Status"]]) {
+        if (!nav) continue;
+        const workspace = document.createElement("button");
+        workspace.type = "button";
+        workspace.className = "sidebar-link flex items-center gap-3 px-5 py-3 text-left w-full";
+        const icon = document.createElement("i");
+        icon.className = "fa-solid fa-book-open w-5";
+        icon.setAttribute("aria-hidden", "true");
+        workspace.append(icon, document.createTextNode(label));
+        workspace.addEventListener("click", () => window.openLearningWorkspace());
+        nav.prepend(workspace);
+    }
     enhanceInteractiveElements();
 }
 
@@ -3181,12 +3193,21 @@ function placeGoogleButton(slotId, mode) {
     if (help) help.textContent = "Google sign-in is available after your student account is activated and linked.";
 }
 
-function openStudentActivationModal() {
+let digitalActivationToken = "";
+
+function openStudentActivationModal(link = null) {
     const modal = document.getElementById("student-activation-modal");
     const form = document.getElementById("student-activation-form");
     const status = document.getElementById("activation-status");
     activationGoogleCredential = "";
     form?.reset();
+    digitalActivationToken = link?.token || "";
+    const codeField = document.getElementById("activation-one-time-code");
+    if (codeField) {
+        codeField.required = !digitalActivationToken;
+        codeField.parentElement.hidden = Boolean(digitalActivationToken);
+    }
+    if (link) document.getElementById("activation-student-number").value = link.studentNumber;
     if (status) status.textContent = "";
     placeGoogleButton("activation-google-slot", "activation");
     modal?.classList.remove("hidden");
@@ -3197,6 +3218,7 @@ function closeStudentActivationModal() {
     document.getElementById("student-activation-modal")?.classList.add("hidden");
     document.getElementById("student-activation-form")?.reset();
     activationGoogleCredential = "";
+    digitalActivationToken = "";
     placeGoogleButton("google-auth-home-slot", "login");
 }
 
@@ -3212,10 +3234,10 @@ async function activateStudentAccount(googleCredential) {
     const status = document.getElementById("activation-status");
     const submit = document.getElementById("activation-submit");
     const credential = googleCredential || activationGoogleCredential;
-    if (!studentNumber || !activationCode || (!password && !credential)) {
+    if (!studentNumber || (!activationCode && !digitalActivationToken) || (!password && !credential)) {
         if (status) {
             status.className = "text-sm min-h-5 text-rose-600";
-            status.textContent = !studentNumber || !activationCode
+            status.textContent = !studentNumber || (!activationCode && !digitalActivationToken)
                 ? "Enter the Student Number and one-time code from your card."
                 : "Create a password or use the Google button below.";
         }
@@ -3234,7 +3256,9 @@ async function activateStudentAccount(googleCredential) {
         status.textContent = "Checking your roster card…";
     }
     try {
-        const payload = { student_number: studentNumber, activation_code: activationCode };
+        const payload = { student_number: studentNumber };
+        if (digitalActivationToken) payload.activation_token = digitalActivationToken;
+        else payload.activation_code = activationCode;
         if (password) payload.password = password;
         if (credential) payload.google_credential = credential;
         const response = await fetch("/auth/student/activate", {
@@ -3244,6 +3268,7 @@ async function activateStudentAccount(googleCredential) {
         if (!response.ok || !data.success) throw new Error(data.message || "Could not activate this account.");
         document.getElementById("student-activation-modal")?.classList.add("hidden");
         activationGoogleCredential = "";
+        digitalActivationToken = "";
         await completeExternalLogin(data);
     } catch (error) {
         if (status) {
@@ -3417,6 +3442,16 @@ async function submitPasswordReset(event) {
 }
 
 async function handleOnboardingLink() {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const activation = fragment.get("student-activation");
+    if (activation) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        const studentNumber = fragment.get("student") || "";
+        if (/^[A-Za-z0-9_-]{43}$/.test(activation) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(studentNumber)) {
+            openStudentActivationModal({ token: activation, studentNumber });
+        }
+        return;
+    }
     const params = new URLSearchParams(window.location.search);
     const resetToken = params.get("password-reset");
     const verifyToken = params.get("verify-email");
@@ -4490,6 +4525,9 @@ async function openAIAssistant(eventOrFromRoute = false) {
 
     const materialSelect = document.getElementById("ai-module-select");
     if (materialSelect) materialSelect.classList.toggle("hidden", currentRole !== "student");
+    document.getElementById("ai-solo-practice").hidden = currentRole !== "student";
+    document.getElementById("ai-practice-history").hidden = currentRole !== "student";
+    document.getElementById("ai-open-tutor-tools").hidden = currentRole !== "student";
     const voiceInput = document.getElementById("ai-voice-button");
     if (voiceInput) voiceInput.classList.toggle("hidden", currentRole !== "student");
     const title = document.getElementById("ai-assistant-title");
@@ -4605,6 +4643,23 @@ function renderAIAttachmentPreview() {
             const icon = document.createElement("i"); icon.className = "fa-solid fa-file-lines text-blue-300 px-1"; card.append(icon);
         }
         const label = document.createElement("span"); label.className = "text-xs text-slate-200 truncate max-w-[180px]"; label.textContent = `${item.file.name} · ${(item.file.size / 1024 / 1024).toFixed(1)} MB`; card.append(label);
+        if (item.previewUrl && currentRole === "student") {
+            const save = document.createElement("button");
+            save.type = "button";
+            save.className = "text-xs text-slate-200";
+            save.textContent = "Save image";
+            save.onclick = async () => {
+                save.disabled = true;
+                try {
+                    await window.saveLearningImage(item.file, item.file.name);
+                    save.textContent = "Saved";
+                } catch (error) {
+                    showMessagePopup("Could not save image", error.message, "error");
+                    save.disabled = false;
+                }
+            };
+            card.append(save);
+        }
         const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-slate-400 hover:text-rose-300 px-1"; remove.setAttribute("aria-label", `Remove ${item.file.name}`); remove.innerHTML = "<i class=\"fa-solid fa-xmark\"></i>"; remove.addEventListener("click", () => removeAIAttachment(index)); card.append(remove);
         container.append(card);
     });
@@ -4724,6 +4779,127 @@ function replayLastAIceeSpeech() {
 }
 
 // 8. I-send ang message sa AI
+async function openPracticeHistory() {
+    if (currentRole !== "student") return;
+    const dialog = document.getElementById("solo-practice-dialog");
+    const status = document.getElementById("solo-practice-status");
+    const list = document.getElementById("solo-practice-history-list");
+    document.getElementById("solo-practice-title").textContent = "Practice history";
+    document.getElementById("solo-practice-form").hidden = true;
+    list.replaceChildren();
+    list.hidden = false;
+    if (!dialog.open) dialog.showModal();
+    const request = new AbortController();
+    dialog.addEventListener("close", () => request.abort(), { once: true });
+    status.textContent = "Loading your recent practice…";
+    try {
+        const response = await fetch("/ai/practice/history", { signal: request.signal });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not load practice history.");
+        if (request.signal.aborted) return;
+        status.textContent = data.rows.length ? "Showing up to 50 attempts, with ready follow-ups first." : "No saved practice yet.";
+        for (const row of data.rows) {
+            const entry = document.createElement("li");
+            entry.className = "rounded-xl border p-3";
+            const question = document.createElement("strong");
+            question.textContent = row.question;
+            const result = document.createElement("p");
+            const first = row.solved ? "Solved solo" : "Needs review";
+            const review = row.reviewed_at
+                ? (row.review_solved ? "Solved solo" : "Needs review")
+                : (row.ready ? "Ready now" : `Available ${new Date(row.due_at).toLocaleString()}`);
+            result.textContent = `First attempt: ${first} · Follow-up: ${review}`;
+            entry.append(question, result);
+            if (row.ready) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "aicee-primary-button mt-2";
+                button.textContent = "Take follow-up";
+                button.onclick = () => openSoloPractice(row.id);
+                entry.append(button);
+            }
+            list.append(entry);
+        }
+    } catch (error) {
+        if (!request.signal.aborted) status.textContent = error.message;
+    }
+}
+
+async function openSoloPractice(reviewId = null) {
+    if (currentRole !== "student") return;
+
+    const dialog = document.getElementById("solo-practice-dialog");
+    const status = document.getElementById("solo-practice-status");
+    const form = document.getElementById("solo-practice-form");
+    const fieldset = document.getElementById("solo-practice-options");
+    const question = document.getElementById("solo-practice-question");
+    const conversation = currentConversationId;
+    form.hidden = true;
+    form.onsubmit = null;
+    fieldset.replaceChildren(question);
+    document.getElementById("solo-practice-history-list").hidden = true;
+    document.getElementById("solo-practice-title").textContent = reviewId ? "Solo follow-up" : "Solo practice";
+    if (!dialog.open) dialog.showModal();
+    if (!conversation && !reviewId) {
+        status.textContent = "Start a study conversation first.";
+        return;
+    }
+
+    const request = new AbortController();
+    dialog.addEventListener("close", () => request.abort(), { once: true });
+    const path = reviewId ? `/ai/practice/history/${reviewId}/review` : `/ai/conversations/${conversation}/practice`;
+    status.textContent = reviewId ? "Loading your follow-up question…" : "Preparing a question from this chat…";
+    try {
+        const response = await fetch(path, { method: reviewId ? "GET" : "POST", signal: request.signal });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Practice is temporarily unavailable.");
+        if (request.signal.aborted) return;
+        question.textContent = data.question;
+        data.options.forEach((option, index) => {
+            const label = document.createElement("label");
+            label.className = "flex gap-3 items-start rounded-xl border p-3 cursor-pointer";
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "choice";
+            input.value = index;
+            input.required = true;
+            label.append(input, document.createTextNode(option));
+            fieldset.append(label);
+        });
+        form.hidden = false;
+        status.textContent = "Choose an answer. Feedback appears after you submit.";
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const button = form.querySelector('button[type="submit"]');
+            const choice = Number(new FormData(form).get("choice"));
+            button.disabled = true;
+            try {
+                const reply = await fetch(reviewId ? path : `${path}/answer`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: data.id, choice }),
+                    signal: request.signal
+                });
+                const result = await reply.json();
+                if (!reply.ok) throw new Error(result.message || "Could not check your answer.");
+                if (request.signal.aborted) return;
+                fieldset.disabled = true;
+                button.hidden = true;
+                const next = reviewId ? "Your result is saved in Practice history." : "Your follow-up will be ready in 24 hours.";
+                status.textContent = `${result.solved ? "Solved solo." : "Needs review."} Correct answer: ${data.options[result.correct]}. ${result.explanation} ${next}`;
+            } catch (error) {
+                if (!request.signal.aborted) status.textContent = error.message;
+            } finally {
+                button.disabled = false;
+            }
+        };
+        fieldset.disabled = false;
+        form.querySelector('button[type="submit"]').hidden = false;
+    } catch (error) {
+        if (!request.signal.aborted) status.textContent = error.message || "Practice is temporarily unavailable.";
+    }
+}
+
 async function sendAIMessage() {
     const input = document.getElementById("ai-input");
     if (!input || input.disabled || (!input.value.trim() && !aiPendingAttachments.length)) return;
@@ -7121,6 +7297,7 @@ function renderStudentRosterRows(data) {
         const controls = pending ? `
             <div class="flex flex-wrap gap-2 mt-3">
                 <button type="button" onclick="rotateRosterActivationCode(${Number(row.id)})" class="aicee-secondary-button text-xs"><i class="fa-solid fa-arrows-rotate"></i> New code</button>
+                ${row.school_email ? `<button type="button" onclick="sendRosterActivationLink(${Number(row.id)}, this)" class="aicee-secondary-button text-xs">Send school email link</button>` : ""}
                 <button type="button" onclick="cancelRosterEntry(${Number(row.id)})" class="aicee-secondary-button text-xs text-rose-700">Cancel pending entry</button>
             </div>${matchControl}` : "";
         const accountState = row.account_status && row.account_status !== "active" ? ` · ${adminEscape(row.account_status)}` : "";
@@ -7178,6 +7355,21 @@ async function matchRosterAccount(rosterId) {
         await loadStudentRoster("pending", rosterCurrentPage);
     } catch (error) {
         showMessagePopup("Could not match account", error.message, "error");
+    }
+}
+
+async function sendRosterActivationLink(rosterId, button) {
+    if (!window.confirm("Send a 30-minute activation link to the student's roster school email?")) return;
+    button.disabled = true;
+    try {
+        const response = await fetch(`/admin/student-roster/${rosterId}/activation-link`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not send the link.");
+        showMessagePopup("Activation link sent", data.message, "success");
+    } catch (error) {
+        showMessagePopup("Activation link unavailable", error.message, "error");
+    } finally {
+        button.disabled = false;
     }
 }
 
@@ -7617,6 +7809,16 @@ window.onload = async function () {
 
     initializeAiceeExperience();
     initializeAiceeVoiceControls();
+    try {
+        const response = await fetch("/auth/config");
+        if (response.ok) {
+            const config = await response.json();
+            const meta = document.querySelector('meta[name="aicee-google-client-id"]');
+            if (meta) meta.content = config.googleClientId || "";
+        }
+    } catch (error) {
+        console.warn("Could not load sign-in configuration.", error.name);
+    }
     initializeGoogleIdentity();
     await handleOnboardingLink();
 
@@ -11852,8 +12054,22 @@ function openSubmissionReview(submissionId) {
 
     if (submission.file) {
 
-        fileLink.href =
-            `/uploads/${submission.file}`;
+        fileLink.href = "#";
+        fileLink.onclick = async event => {
+            event.preventDefault();
+            try {
+                const response = await fetch(`/assignment-submissions/${submission.id}/file`);
+                if (!response.ok) throw new Error("The submission attachment could not be loaded.");
+                const url = URL.createObjectURL(await response.blob());
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = String(submission.file).split("/").pop() || "assignment";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            } catch (error) {
+                showMessagePopup("Submission file", error.message, "error");
+            }
+        };
 
         fileLink.classList.remove(
             "hidden"
@@ -11865,6 +12081,7 @@ function openSubmissionReview(submissionId) {
 
     } else {
 
+        fileLink.onclick = null;
         fileLink.classList.add("hidden");
         fileLink.classList.remove("flex");
 
