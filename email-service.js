@@ -171,9 +171,23 @@ async function sendTransactionalEmail(
     }
 }
 
+async function checkEmailAuthorization(env = process.env) {
+    if (!String(env.GMAIL_SENDER || "").trim() || !env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET || !env.GMAIL_REFRESH_TOKEN) {
+        return "Not configured";
+    }
+    try {
+        const client = createOAuthClient(env);
+        const result = await client.getAccessToken();
+        return (typeof result === "string" ? result : result?.token) ? "OAuth authorized" : "OAuth unavailable";
+    } catch {
+        return "OAuth unavailable";
+    }
+}
+
 module.exports = {
     EmailDeliveryError,
     GMAIL_SEND_SCOPE,
     createRawGmailMessage,
-    sendTransactionalEmail
+    sendTransactionalEmail,
+    checkEmailAuthorization
 };

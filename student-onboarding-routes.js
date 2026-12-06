@@ -39,8 +39,8 @@ function htmlEscape(value) {
     })[character]);
 }
 
-function buildAppUrl(parameter, value) {
-    const configured = String(process.env.APP_BASE_URL || "").trim();
+function buildAppUrl(parameter, value, school) {
+    const configured = String(school?.origin || process.env.APP_BASE_URL || "").trim();
     if (!configured) throw new Error("APP_BASE_URL is not configured.");
     const url = new URL(configured);
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
@@ -141,9 +141,9 @@ function makeLimiter(db, bucketType, limit, message, windowMs = 15 * 60 * 1000, 
 
 let googleOAuthClient = null;
 
-async function verifyGoogleCredential(credential) {
+async function verifyGoogleCredential(credential, school) {
     const idToken = typeof credential === "string" ? credential.trim() : "";
-    const audience = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+    const audience = String(school ? school.googleClientId : (process.env.GOOGLE_CLIENT_ID || "")).trim();
     if (!audience) throw new Error("Google sign-in is not configured.");
     if (!idToken || idToken.length > 8192) throw new Error("Google credential is invalid.");
 
@@ -396,7 +396,7 @@ async function loadRosterValidation(connection, parsed, decisions = {}) {
     };
 }
 
-function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRole, issueAuthToken, safeUserRecord, bcryptRounds }) {
+function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRole, issueAuthToken, safeUserRecord, bcryptRounds, sendEmail = sendTransactionalEmail }) {
     const csvUpload = multer({
         storage: multer.memoryStorage(),
         limits: { fileSize: MAX_ROSTER_CSV_BYTES, files: 1, fields: 2 }
@@ -408,6 +408,52 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
     const recoveryIdentifierLimiter = makeLimiter(db, "password-recovery-id", 3, "Too many recovery requests for this identifier. Wait an hour and try again.", 60 * 60 * 1000, req => String(req.body?.identifier ?? req.body?.username ?? req.body?.email ?? "").trim().toLowerCase());
     const emailLimiter = makeLimiter(db, "email-verification-user", 5, "Too many email verification requests for this account. Wait 15 minutes and try again.", 15 * 60 * 1000, req => req.auth?.userId ? `student:${Number(req.auth.userId)}` : "");
     const rosterImportLimiter = makeLimiter(db, "roster-import", 20, "Too many roster upload requests. Wait before trying again.", 60 * 60 * 1000);
+    const activationDeliveryLimiter = makeLimiter(db, "activation-delivery", 3, "Too many links requested for this student. Try again in an hour.", 60 * 60 * 1000, req => String(req.params.rosterId));
+
+    app.post("/admin/student-roster/:rosterId/activation-link", authenticateToken, requireRole("admin"), activationDeliveryLimiter, async (req, res) => {
+        const rosterId = Number(req.params.rosterId);
+        if (!Number.isSafeInteger(rosterId) || rosterId < 1) return res.sendStatus(400);
+        const school = db.school?.();
+        const domains = String(school ? school.emailDomains : (process.env.AICEE_SCHOOL_EMAIL_DOMAINS || "")).toLowerCase().split(",").map(value => value.trim()).filter(Boolean);
+        if (!domains.length) return res.status(503).json({ success: false, message: "Set AICEE_SCHOOL_EMAIL_DOMAINS before sending links." });
+        const token = generateOneTimeToken();
+        const hash = hashOneTimeToken(token);
+        try {
+            const url = new URL(school?.origin || process.env.APP_BASE_URL);
+            if ((url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) ||
+                url.username || url.password) return res.status(503).json({ success: false, message: "Configure the school's HTTPS address." });
+            const roster = await inTransaction(db, async connection => {
+                const [[row]] = await connection.query(
+                    "SELECT student_number, school_email, status FROM student_roster WHERE id = ? FOR UPDATE", [rosterId]);
+                const email = normalizeEmail(row?.school_email);
+                if (row?.status !== "pending" || !email || !domains.includes(email.split("@").pop())) return null;
+                await connection.query(
+                    `INSERT INTO student_activation_links (roster_id, school_email, token_hash, expires_at)
+                     VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))
+                     ON DUPLICATE KEY UPDATE school_email = VALUES(school_email), token_hash = VALUES(token_hash), expires_at = VALUES(expires_at)`,
+                    [rosterId, email, hash]);
+                return { studentNumber: row.student_number, email };
+            });
+            if (!roster) return res.status(422).json({ success: false, message: "A pending student with an approved school email is required. Use an adviser card otherwise." });
+            url.hash = new URLSearchParams({ "student-activation": token, student: roster.studentNumber }).toString();
+            try {
+                await sendEmail({
+                    to: roster.email,
+                    subject: "Activate your AIcee account",
+                    text: "Use this link to activate your AIcee account within 30 minutes: " + url + "\n\nIf you were not expecting this, contact your class adviser.",
+                    html: '<p>Use this link to activate your AIcee account within 30 minutes.</p><p><a href="' + htmlEscape(url.toString()) + '">Activate AIcee account</a></p><p>If you were not expecting this, contact your class adviser.</p>'
+                });
+            } catch {
+                await db.query("DELETE FROM student_activation_links WHERE roster_id = ? AND token_hash = ?", [rosterId, hash]);
+                return res.status(503).json({ success: false, message: "Email delivery failed. Check the sender configuration or use an activation card." });
+            }
+            res.set("Cache-Control", "private, no-store");
+            return res.json({ success: true, message: "Activation link sent to the roster school email. It expires in 30 minutes." });
+        } catch (error) {
+            console.error("Digital activation delivery failed", error.code || error.name);
+            return res.status(503).json({ success: false, message: "The activation link could not be sent." });
+        }
+    });
 
     // Preview performs the same database checks as commit but never stores records or returns activation codes.
     app.post("/admin/student-roster/preview", authenticateToken, requireRole("admin"), rosterImportLimiter, csvUpload.single("roster"), async (req, res) => {
@@ -728,14 +774,20 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
         const activationCode = req.body?.activation_code;
         const password = typeof req.body?.password === "string" ? req.body.password : "";
         const credential = typeof req.body?.google_credential === "string" ? req.body.google_credential : "";
-        if (!studentNumber || typeof activationCode !== "string" || (!password && !credential)) return activationError(res);
+        const digitalToken = req.body?.activation_token;
+        let digitalHash = null;
+        if (digitalToken !== undefined) {
+            try { digitalHash = hashOneTimeToken(digitalToken); }
+            catch { return activationError(res); }
+        }
+        if (!studentNumber || (!digitalHash && typeof activationCode !== "string") || (!password && !credential)) return activationError(res);
         if (password && (password.length < 8 || Buffer.byteLength(password, "utf8") > 72)) {
             return res.status(400).json({ success: false, message: "Password must be at least 8 characters and no more than 72 bytes." });
         }
 
         let identity = null;
         if (credential) {
-            try { identity = await verifyGoogleCredential(credential); }
+            try { identity = await verifyGoogleCredential(credential, db.school?.()); }
             catch { return res.status(400).json({ success: false, message: "Google could not verify that account. Try again or choose a local password." }); }
         }
 
@@ -753,11 +805,22 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
                 `, [studentNumber]);
                 if (!rows.length) return null;
                 const roster = rows[0];
-                if (roster.status !== "pending" || !roster.activation_code_hash || !roster.activation_expires_at) return null;
-                if (new Date(roster.activation_expires_at).getTime() <= Date.now()) return null;
+                if (roster.status !== "pending") return null;
                 if (roster.activation_locked_until && new Date(roster.activation_locked_until).getTime() > Date.now()) return null;
 
-                if (!activationCodeMatches(activationCode, roster.activation_code_hash)) {
+                let codeMatches;
+                if (digitalHash) {
+                    const [[link]] = await connection.query(
+                        `SELECT 1 FROM student_activation_links
+                         WHERE roster_id = ? AND school_email = ? AND token_hash = ? AND expires_at > UTC_TIMESTAMP() FOR UPDATE`,
+                        [roster.id, normalizeEmail(roster.school_email), digitalHash]);
+                    codeMatches = Boolean(link);
+                } else {
+                    if (!roster.activation_code_hash || !roster.activation_expires_at ||
+                        new Date(roster.activation_expires_at).getTime() <= Date.now()) return null;
+                    codeMatches = activationCodeMatches(activationCode, roster.activation_code_hash);
+                }
+                if (!codeMatches) {
                     const attempts = Number(roster.activation_attempts || 0) + 1;
                     await connection.query(`
                         UPDATE student_roster SET activation_attempts = ?,
@@ -814,6 +877,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
                 }
 
                 if (identity) await applyGoogleIdentity(connection, user, identity);
+                if (digitalHash) await connection.query("DELETE FROM student_activation_links WHERE roster_id = ?", [roster.id]);
 
                 await connection.query(`
                     UPDATE student_roster SET status = 'activated', activated_user_id = ?,
@@ -849,7 +913,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
 
     app.post("/auth/google/login", googleLimiter, async (req, res) => {
         try {
-            const identity = await verifyGoogleCredential(req.body?.credential);
+            const identity = await verifyGoogleCredential(req.body?.credential, db.school?.());
             const [users] = await db.query(`
                 SELECT id, name, email, email_verified_at, google_sub, role, bio, section_id, diagnostic_completed,
                     must_change_password, created_at, token_version, student_number,
@@ -872,7 +936,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
 
     app.post("/auth/google/link", authenticateToken, requireRole("student"), googleLimiter, async (req, res) => {
         try {
-            const identity = await verifyGoogleCredential(req.body?.credential);
+            const identity = await verifyGoogleCredential(req.body?.credential, db.school?.());
             await inTransaction(db, async connection => {
                 const [users] = await connection.query(`
                     SELECT id, email, google_sub FROM users
@@ -912,7 +976,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
                     VALUES (?, ?, ?, ?)
                 `, [req.auth.userId, email, hashOneTimeToken(token), dateAfterMinutes(EMAIL_TOKEN_MINUTES)]);
             });
-            const link = buildAppUrl("verify-email", token);
+            const link = buildAppUrl("verify-email", token, db.school?.());
             try {
                 await sendTransactionalEmail({
                     to: email,
@@ -1006,7 +1070,7 @@ function registerStudentOnboardingRoutes({ app, db, authenticateToken, requireRo
                         await connection.query(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)`, [user.id, tokenHash, dateAfterMinutes(RESET_TOKEN_MINUTES)]);
                     });
                     try {
-                        const link = buildAppUrl("password-reset", token);
+                        const link = buildAppUrl("password-reset", token, db.school?.());
                         await sendTransactionalEmail({
                             to: verifiedEmail,
                             subject: "Reset your AICEE password",
