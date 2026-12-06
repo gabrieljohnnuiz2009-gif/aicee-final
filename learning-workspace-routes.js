@@ -60,6 +60,7 @@ function registerLearningWorkspaceRoutes({ app, db, authenticateToken, requireRo
     const student = requireRole("student");
     const teacher = requireRole("teacher");
     const admin = requireRole("admin");
+    const signedIn = requireRole("student", "teacher", "admin");
     const author = requireRole("student", "teacher");
     const generationLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 16 });
     const route = (method, path, role, handler, extra = []) => app[method](
@@ -609,6 +610,31 @@ function registerLearningWorkspaceRoutes({ app, db, authenticateToken, requireRo
     }
 
     const roomUnlocks = { standard: 0, garden: 15, observatory: 40, library: 75 };
+
+    async function campusBuddy(userId) {
+        const [[row]] = await db.query(
+            `SELECT feedings, IF(feed_day = UTC_DATE(), fed_today, 0) AS fed_today FROM campus_buddies WHERE user_id = ?`,
+            [userId]);
+        const feedings = Number(row?.feedings || 0);
+        const stage = feedings >= 18 ? "Guardian" : feedings >= 6 ? "Companion" : "Hatchling";
+        const target = feedings < 6 ? 6 : feedings < 18 ? 18 : null;
+        return { feedings, remaining: 3 - Number(row?.fed_today || 0), stage, target };
+    }
+
+    route("get", "/campus-buddy", signedIn, async (req, res) => res.json(await campusBuddy(req.auth.userId)));
+
+    route("post", "/campus-buddy/feed", signedIn, async (req, res) => {
+        const userId = req.auth.userId;
+        await db.query(
+            "INSERT INTO campus_buddies (user_id) VALUES (?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)", [userId]);
+        const [update] = await db.query(
+            `UPDATE campus_buddies SET feedings = feedings + 1,
+                    fed_today = IF(feed_day = UTC_DATE(), fed_today + 1, 1), feed_day = UTC_DATE()
+             WHERE user_id = ? AND (feed_day IS NULL OR feed_day <> UTC_DATE() OR fed_today < 3)`, [userId]);
+        const state = await campusBuddy(userId);
+        if (!update.affectedRows) return res.status(429).json({ ...state, message: "Your Buddy is full for today. Treats reset at midnight UTC." });
+        res.json(state);
+    });
     const achievements = {
         "first-solo": { title: "First solo solve", eligible: progress => progress.solved >= 1 },
         "solo-five": { title: "Five different questions solved", eligible: progress => progress.solved >= 5 },
